@@ -1,8 +1,8 @@
 # NEON VEIL · DARKLINE ARCADE
 
-[![ИГРАТЬ — PLAY NOW](https://img.shields.io/badge/%E2%96%B6%20%D0%98%D0%93%D0%A0%D0%90%D0%A2%D0%AC-PLAY%20NOW-7C4DFF?style=for-the-badge)](https://darklinedixx.github.io/neon-veil/)
+[![ИГРАТЬ — PLAY NOW](https://img.shields.io/badge/%E2%96%B6%20%D0%98%D0%93%D0%A0%D0%90%D0%A2%D0%AC-PLAY%20NOW-7C4DFF?style=for-the-badge)](https://darklinedixx.github.io/neon-veil/index.html?build=1f2a142)
 
-**[ОТКРЫТЬ ИГРУ](https://darklinedixx.github.io/neon-veil/)** — браузерная версия, без установки и скачивания.
+**[ОТКРЫТЬ ИГРУ](https://darklinedixx.github.io/neon-veil/index.html?build=1f2a142)** — браузерная версия, без установки и скачивания.
 
 ## Протокол разлома — v0.2
 
