@@ -1,397 +1,142 @@
-/* NEON VEIL: a textured ASCII raycaster, with no dependencies or external assets. */
-const TAU = Math.PI * 2;
-const SHADE = ' .:;=+*#%@';
-const PALETTES = [
-  ['#251a37','#4b346b','#6e4897','#8a5cb7','#aa79d6','#c795f1','#dfc1ff','#f6ecff'],
-  ['#0c2329','#11383f','#1c555d','#2b7b81','#41a8a5','#71d9d0','#b6fff4','#edfffc'],
-  ['#281227','#42213c','#6e2854','#a33773','#cf4b90','#fb70aa','#ffabc8','#ffe6ef'],
-  ['#231723','#43283b','#6f3949','#a84958','#ce6673','#fc8991','#ffb8b5','#ffebe9'],
-  ['#24201b','#3f3221','#69462b','#9b6838','#d09147','#f9bf69','#ffe0a1','#fff2d5'],
-  ['#1c2534','#33445b','#4e6386','#697ca0','#8ba0c4','#b2c4da','#c7d2e8','#ebf0ff'],
-  ['#16251d','#224034','#315e46','#4a8762','#62ac7a','#87d9a2','#bbf3c8','#e1ffeb'],
+/* NEON VEIL • phosphor renderer. Geometry -> small RGBA/depth FBO -> glyph screen.
+   The atlas is an original hand-pixelled ramp, not a font or a downloaded texture.
+   No per-glyph JS work. World sectors and model poses persist in GPU buffers. */
+import {Renderer as SoftwareRenderer} from './render-fallback.js?v=0.2.0';
+import {world,model,palette} from './render-mesh.js?v=0.2.0';
+const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),Q=['low','medium','high'];
+const VSC=`attribute vec3 aPos,aColor;attribute float aMat;
+ uniform vec4 uObj;uniform float uAngle;uniform vec4 uCam;uniform vec4 uView;uniform float uPitch,uTool;
+ varying vec3 vCol,vPos;varying float vMat,vDepth,vFlash;
+ void main(){float c=cos(uAngle),s=sin(uAngle);vec2 pt=vec2(c*aPos.x-s*aPos.z,s*aPos.x+c*aPos.z)*uObj.w+uObj.xz;
+ vec3 w=vec3(pt.x,aPos.y*uObj.w+uObj.y,pt.y);vec2 dd=pt-uCam.xz;
+ float zz=dot(dd,uView.xy),xx=dot(dd,vec2(-uView.y,uView.x)),yy=w.y-uCam.y;
+ float cp=cos(uPitch),sp=sin(uPitch);vec3 eye=vec3(xx,yy*cp-zz*sp,zz*cp+yy*sp);
+ if(uTool>.5){eye=w;} gl_Position=vec4(eye.x*uView.z,eye.y*uView.w,1.00117*eye.z-.07004,eye.z);
+ vMat=aMat;vCol=aColor;vPos=w;vDepth=max(0.,eye.z);vFlash=uCam.w;}`;
+const FSC=`precision mediump float;varying vec3 vCol,vPos;varying float vMat,vDepth,vFlash;uniform vec3 uFog,uGlow;uniform float uTime;
+ void main(){vec3 col=vCol;float fade=1./(1.+vDepth*.050+vDepth*vDepth*.0051);
+ if(vMat>.5&&vMat<1.5){vec2 uv=fract(vPos.xz);float d=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
+ float seam=smoothstep(.009,.028,d); col*=mix(.54,1.,seam);
+ float line=1.-smoothstep(.012,.032,abs(uv.x-.18));float guide=step(.54,fract(vPos.z*.25));col+=uGlow*(line*guide*.11);
+ }else if(vMat>1.5&&vMat<2.5){float s=fract(vPos.y*3.); col*=.84+.16*smoothstep(.00,.065,s);
+ }else if(vMat>4.5){float ripple=.5+.5*sin(vPos.x*14.+vPos.z*6.+uTime*2.2);col=mix(col,uGlow,.06+ripple*.18);}
+ if(vMat>2.5&&vMat<3.5){col*=1.08;fade=max(.57,fade);} else{col+=vec3(.20,.56,.54)*vFlash/(1.+.45*vDepth*vDepth);}
+ gl_FragColor=vec4(mix(uFog,col,fade),1.);}`;
+const VP=`attribute vec2 aQuad;varying vec2 vUV;void main(){gl_Position=vec4(aQuad,0.,1.);vUV=.5+.5*aQuad;}`;
+const FP=`precision mediump float;varying vec2 vUV;uniform sampler2D uScene,uAtlas;
+ uniform vec2 uGrid;uniform vec3 uFog,uSky;uniform vec4 uFX;uniform float uAspect;
+ float lum(vec3 c){return dot(c,vec3(.263,.611,.126));}
+ vec3 sky(vec2 uv){float h=clamp((uv.y-uFX.z)*1.7,0.,1.);return mix(uFog*1.38,uSky,h);}
+ vec3 scene(vec2 uv){vec4 tex=texture2D(uScene,uv);return mix(sky(uv),tex.rgb,tex.a);}
+ void main(){vec2 uv=vUV;vec2 cell=uv*uGrid,unit=1./uGrid,mid=(floor(cell)+.5)*unit;
+ vec3 base=scene(mid),fine=scene(uv);float L=lum(base);
+ // Fixed atlas ramp and sub-cell shading retain model contours, even on narrow phone screens.
+ float idx=clamp(floor(pow(max(0.,L),.70)*14.8),0.,14.);
+ vec2 sub=fract(cell);vec2 maskUV=vec2((idx+(floor(sub.x*6.)+.5)/6.)/16.,(floor(sub.y*8.)+.5)/8.);
+ float ink=texture2D(uAtlas,maskUV).r;
+ float distanceToCenter=dot((uv-.5)*vec2(.78,1.),(uv-.5)*vec2(.78,1.));
+ vec3 paint=mix(base,fine,.52)*(.74+ink*.82)+ink*.059*smoothstep(.035,.42,L);
+ paint+=.40*paint*(1.-clamp(paint,0.,1.));
+ paint*=1.-.37*distanceToCenter;
+ float pulse=uFX.x;if(pulse>.001){float d=length((uv-.5)*vec2(uAspect,1.));float ring=1.-smoothstep(.003,.011,abs(d-(1.-pulse)*.50));paint+=vec3(.16,.63,.60)*ring*pulse;}
+ paint+=vec3(.52,.03,.10)*uFX.y*smoothstep(.04,.43,distanceToCenter);
+ gl_FragColor=vec4(paint,1.);}`;
+const glyphs=[
+ ['00000','00000','00000','00000','00000','00000','00000'],
+ ['00000','00000','00000','00000','00000','00100','00000'],
+ ['00000','00100','00000','00000','00000','00100','00000'],
+ ['00000','00000','00000','01110','00000','00000','00000'],
+ ['00000','00000','00100','01000','00100','00000','00000'],
+ ['00000','00100','00100','01110','00100','00100','00000'],
+ ['00000','00000','01110','00000','01110','00000','00000'],
+ ['00000','00100','01010','10001','01010','00100','00000'],
+ ['10001','01010','00100','01110','00100','01010','10001'],
+ ['01110','10001','10001','10001','10001','10001','01110'],
+ ['01010','01010','11111','01010','11111','01010','01010'],
+ ['11001','11010','00110','01100','01011','10011','00011'],
+ ['11111','10001','10101','10101','10101','10001','11111'],
+ ['01110','11011','11011','11011','11011','11011','01110'],
+ ['11111','11011','11111','11011','11111','11011','11111']
 ];
-const GLYPHS = Array.from(new Set(SHADE + '/\\[]{}<>!|~-_oO0X:⋮·∆◇⌗'));
-const MARKS = new Map(GLYPHS.map((c,i) => [c,i]));
-const clamp = (x,a,b) => Math.max(a,Math.min(x,b));
-const frac = x => x - Math.floor(x);
-function noise(x,y) {
-  let n = Math.imul(x | 0,0x43b0d7e5) ^ Math.imul(y | 0,0x9e3779b1);
-  n = Math.imul(n ^ (n >>> 16),0x45d9f3b);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+function atlas(gl){const W=96,H=8,a=new Uint8Array(W*H);
+ for(let i=0;i<glyphs.length;i++)for(let y=0;y<7;y++)for(let x=0;x<5;x++)
+ a[(7-y)*W+i*6+x]=glyphs[i][y].charAt(x)==='1'?255:0;
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);params(gl,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,W,H,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,a);return t;}
+function params(gl,k){for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,k);
+ for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);}
+function program(gl,vs,fs,attributes,uni){
+ const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
+ const p=gl.createProgram(),v=sh(gl.VERTEX_SHADER,vs),f=sh(gl.FRAGMENT_SHADER,fs);
+ gl.attachShader(p,v);gl.attachShader(p,f);attributes.forEach((n,i)=>gl.bindAttribLocation(p,i,n));gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ const u={};uni.split(' ').forEach(k=>u[k]=gl.getUniformLocation(p,k));return {p,u};}
+function makeBuf(gl,arr){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);return {b,n:arr.length/7};}
+function sectors(gl,map,stage){
+ const mesh=world(map,stage),groups=new Map(),v=mesh.v,d=5;
+ for(let i=0;i<mesh.n;i+=21){const x=Math.floor((v[i]+v[i+7]+v[i+14])/(3*d)),z=Math.floor((v[i+2]+v[i+9]+v[i+16])/(3*d));const key=x+':'+z;
+ let group=groups.get(key);if(!group){group={x:(x+.5)*d,z:(z+.5)*d,v:[]};groups.set(key,group);}
+ for(let j=0;j<21;j++)group.v.push(v[i+j]);}
+ const result=[];groups.forEach(g=>{const buf=makeBuf(gl,new Float32Array(g.v));buf.x=g.x;buf.z=g.z;result.push(buf);});return result;
 }
-const THEMES = {
-  1:{surface:0,accent:1,floor:5,ambient:'#100d1a',base:'#06050c'},
-  2:{surface:5,accent:4,floor:0,ambient:'#11101b',base:'#07070d'},
-  3:{surface:2,accent:1,floor:0,ambient:'#180916',base:'#08050b'}
-};
-const MODELS = {
-  shade: {scale:.79, width:.63, lift:.03, tint:2, pose:[
-    '       /\\       ',
-    '      /%%\\      ',
-    '     {#OO#}     ',
-    '      \\##/      ',
-    '     /@@@@\\     ',
-    '   /%%#@@#%%\\   ',
-    ' _/#+#@@@@#+#\\_ ',
-    ' /+  %@@@@%  +\\ ',
-    ' |;   @@@@   ;| ',
-    '/+    #@@#    +\\',
-    '      /##\\      ',
-    '     /%/\\%\\     ',
-    '    /#/  \\#\\    ',
-    '   /+/    \\+\\   ',
-    '  ;;;      ;;;  ',
-  ]},
-  warden: {scale:1.14,width:.94,lift:-.02,tint:3,pose:[
-    '     _/\\____/\\_     ',
-    '    /%#@@@@@@#%\\    ',
-    '   /#%%[OO]%%#\\   ',
-    '   \\%%#====#%%/   ',
-    '  _/@@%%##%%@@\\_  ',
-    ' /%%#@@@@@@@@#%%\\ ',
-    '[##%@#%%OO%%#@%##]',
-    '|##@@@%%%@@%@@@##|',
-    ' \\%%|%@@@@@@%|%%/ ',
-    '  |#||##@@##||#|  ',
-    '  }#}|%%##%%|{#{  ',
-    '     /@@/\\@@\\     ',
-    '    /%%/  \\%%\\    ',
-    '   /##/    \\##\\   ',
-    '  [##]      [##]  ',
-  ]},
-  core: {scale:.35,width:.92,lift:.31,tint:1,pose:[
-    '    /\\    ',
-    '   /##\\   ',
-    '  /%OO%\\  ',
-    ' <#O@@O#> ',
-    '  \\%OO%/  ',
-    '   \\##/   ',
-    '    \\/    ',
-  ]},
-  med: {scale:.26,width:1.08,lift:.16,tint:6,pose:[
-    '  _====_  ',
-    ' /#%%%%#\\ ',
-    '[##+@@+##]',
-    '[#@@@@@@#]',
-    '[##+@@+##]',
-    ' \\#%%%%#/ ',
-  ]},
-  cell: {scale:.27,width:.80,lift:.18,tint:4,pose:[
-    '   _==_   ',
-    '  /#%%#\\  ',
-    '  |%@@%|  ',
-    '  |#OO#|  ',
-    '  |%@@%|  ',
-    '  \\#%%#/  ',
-  ]},
-  exit: {scale:1,width:.85,lift:0,tint:1,pose:[
-    ' .;;;;;;. ',
-    ' :/####\\: ',
-    ' [#::::#] ',
-    ' [# <> #] ',
-    ' [# <> #] ',
-    ' [# <> #] ',
-    ' [# <> #] ',
-    ' [# <> #] ',
-    ' [#;;;;#] ',
-    ' [######] ',
-  ]}
-};
-for (const model of Object.values(MODELS)) {
-  const width = Math.max(...model.pose.map(row=>row.length));
-  model.pose = model.pose.map(row => row.padStart(row.length + Math.floor((width-row.length)/2),' ').padEnd(width,' '));
-}
-
-function cast(map,px,py,dx,dy) {
-  let x=Math.floor(px), y=Math.floor(py), side=0, type, depth=24;
-  const ax=dx ? Math.abs(1/dx) : 1e9;
-  const ay=dy ? Math.abs(1/dy) : 1e9;
-  const sx=dx<0?-1:1, sy=dy<0?-1:1;
-  let tx=(sx<0?px-x:x+1-px)*ax, ty=(sy<0?py-y:y+1-py)*ay;
-  for (let i=0;i<100;i++) {
-    if (tx<ty) {x+=sx;depth=tx;tx+=ax;side=0;}
-    else {y+=sy;depth=ty;ty+=ay;side=1;}
-    type=map[y]?.[x];
-    if (!type || (type!=='.' && type!==' ')) break;
-    if (depth>24) break;
-  }
-  let u=frac(side ? px+dx*depth : py+dy*depth);
-  if ((side && dy<0) || (!side && dx>0)) u=1-u;
-  return {d:clamp(depth,.06,24),side,type,x,y,u};
-}
-
-function canvasSize(canvas) {
-  const rect=canvas.getBoundingClientRect?.();
-  const parent=canvas.parentElement;
-  return [Math.max(1, Math.round(rect?.width || parent?.clientWidth || canvas.clientWidth || 640)),
-    Math.max(1, Math.round(rect?.height || parent?.clientHeight || canvas.clientHeight || 360))];
-}
-
-export class Renderer {
-  constructor(canvas) {
-    this.canvas=canvas;
-    this.ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});
-    this.clock=0;
-    this.step=0;
-    this.walk=0;
-    this.resize();
-  }
-
-  resize() {
-    const [ width,height ]=canvasSize(this.canvas);
-    const narrow=width<640;
-    const dpr=Math.min(1.65,globalThis.devicePixelRatio || 1);
-    if (width===this.W && height===this.H && this.dpr===dpr) return;
-    this.W=width; this.H=height; this.dpr=dpr;
-    const size=narrow ? Math.max(7.8,width/57) : Math.max(8.8,width/114);
-    this.cols=Math.round(width/size);
-    this.rows=Math.max(10,Math.round(height/(size*1.27)));
-    this.cw=width/this.cols; this.ch=height/this.rows;
-    this.narrow=narrow;
-    this.canvas.width=Math.max(1,Math.round(width*dpr));
-    this.canvas.height=Math.max(1,Math.round(height*dpr));
-    this.ctx.setTransform(dpr,0,0,dpr,0,0);
-    this.depth=new Float32Array(this.cols);
-    this.buildAtlas();
-    this.overlay=this.ctx.createRadialGradient(width*.50,height*.44,height*.10,width*.50,height*.48,Math.hypot(width*.70,height*.68));
-    this.overlay.addColorStop(.50,'rgba(5,1,12,0)');
-    this.overlay.addColorStop(1,'rgba(4,1,10,.32)');
-  }
-
-  buildAtlas() {
-    // Use pre-rasterized glyphs for consistent layouts and smooth text on low-power phones.
-    const atlas=document.createElement('canvas');
-    this.aw=Math.ceil(this.cw*this.dpr)+2;
-    this.ah=Math.ceil(this.ch*this.dpr)+2;
-    atlas.width=this.aw*GLYPHS.length;
-    atlas.height=this.ah*8*PALETTES.length;
-    const ctx=atlas.getContext('2d');
-    ctx.font=`750 ${this.ch*this.dpr*1.04}px ui-monospace, "Courier New", monospace`;
-    ctx.textAlign='center'; ctx.textBaseline='middle';
-    for(let p=0;p<PALETTES.length;p++) {
-      for(let v=0;v<8;v++) {
-        ctx.fillStyle=PALETTES[p][v];
-        for(let c=0;c<GLYPHS.length;c++) {
-          ctx.fillText(GLYPHS[c],(c+.5)*this.aw,(p*8+v+.56)*this.ah,this.aw-1);
-        }
-      }
-    }
-    this.atlas=atlas;
-  }
-
-  glyph(x,y,char,power,palette) {
-    if(char===' ' || power < .04) return;
-    const ch=MARKS.get(char) ?? MARKS.get('#');
-    const lit=clamp(Math.floor(power*8),0,7);
-    this.ctx.drawImage(this.atlas,ch*this.aw,(palette*8+lit)*this.ah,this.aw,this.ah,
-      x*this.cw,y*this.ch,this.cw,this.ch);
-  }
-
-  draw(state, dt=1/60) {
-    if(!state?.map?.length || !state.player) return;
-    // Periodic measurements also cover rotate/fullscreen/CSS layout changes without an observer.
-    this.clock+=clamp(dt,0,.10);
-    if (this.clock>this.step) {this.resize();this.step=this.clock+.38;}
-    const {ctx,W,H,cols,rows,cw,ch}=this;
-    const p=state.player;
-    const t=Number.isFinite(state.time) ? state.time : this.clock;
-    const theme=THEMES[state.stage] || THEMES[1];
-    const c=Math.cos(p.angle),s=Math.sin(p.angle);
-    const focal=Math.min(W*.85,H*.97)/(this.narrow?1.02:1);
-    const displacement=this.lastX===undefined ? 0 : Math.hypot(p.x-this.lastX,p.y-this.lastY);
-    this.lastX=p.x; this.lastY=p.y;
-    this.walk+=(Math.min(1,p.moving ?? (displacement*15))-this.walk)*.22;
-    const bob=Math.sin(t*11)*this.walk*.95;
-    const flash=clamp((+p.flash || 0)/.24,0,1);
-    const hit=clamp((+p.hit || 0)/.55,0,1);
-    const aim=(p.pitch || 0)*rows*.54;
-    const horizon=rows*.48+bob+aim+hit*Math.sin(t*55)*.55;
-    ctx.fillStyle=theme.base;ctx.fillRect(0,0,W,H);
-    const band=ctx.createLinearGradient(0,Math.max(0,(horizon-9)*ch),0,Math.min(H,(horizon+13)*ch));
-    band.addColorStop(0,'transparent');band.addColorStop(.5,theme.ambient);band.addColorStop(1,'transparent');
-    ctx.fillStyle=band;ctx.fillRect(0,0,W,H);
-
-    for(let x=0;x<cols;x++) {
-      const offset=((x+.5)*cw-W*.5)/focal;
-      const dx=c-s*offset,dy=s+c*offset;
-      const r=cast(state.map,p.x,p.y,dx,dy);
-      this.depth[x]=r.d;
-      const height=focal/(ch*r.d);
-      const top=horizon-height*.5, bottom=horizon+height*.5;
-      const falloff=1/(1+r.d*.19+r.d*r.d*.022);
-      let tint=r.type==='1'?0:r.type==='2'?5:r.type==='3'?2:theme.surface;
-      const section=(r.side?r.x:r.y);
-      const neon=(section+ (r.side?r.y:r.x)*2) % 4===0;
-      if (height>4 && r.u>.048 && r.u<.95 && falloff>.12) {
-        ctx.globalAlpha=Math.min(.33,falloff*.41);
-        ctx.fillStyle=PALETTES[tint][1];
-        ctx.fillRect(x*cw,Math.max(0,top*ch),cw+.2,Math.max(0,Math.min(H,bottom*ch)-Math.max(0,top*ch)));
-        ctx.globalAlpha=1;
-      }
-      for(let y=0;y<rows;y++) {
-        const sample=y+.51;
-        if(sample>=top && sample<=bottom) {
-          const v=(sample-top)/height;
-          const n=noise((r.x*17+Math.floor(r.u*18))+(r.y<<6),Math.floor(v*37));
-          const seam=(r.u<.06 || r.u>.94);
-          const edge=v<.09 || v>.895;
-          const banding=(v<.19&&v>.15)||(v>.69&&v<.75);
-          const stripe=neon && v>.21 && v<.28 && r.u>.12 && r.u<.87;
-          const relay=neon && r.u>.60 && r.u<.79 && v>.41 && v<.58;
-          const angle=r.side?.77:1.13;
-          const localLight=1-Math.min(.30,Math.abs(offset)*.19);
-          let tone=falloff*angle*localLight*(.54+n*.21)+.11;
-          if(seam)tone=falloff*.71+.15;
-          if(edge)tone=falloff*.79+.13;
-          if(banding)tone=falloff*.64+.14;
-          if(stripe||relay)tone=falloff*.82+.18;
-          if(flash)tone+=flash*.15/(1+r.d*.17);
-          let char=SHADE[clamp(Math.floor(tone*10+.7),1,9)];
-          if(seam)char='|';
-          else if(edge)char=v<.04||v>.966?'=':'-';
-          else if(banding)char=n>.61 ? '+' : ':';
-          else if(stripe)char=r.u<.22||r.u>.78?'[':'=';
-          else if(relay)char=n>.62?'0':'#';
-          else if(v>.39&&v<.66 && n>.91)char=n>.975?'X':'+';
-          this.glyph(x,y,char,tone,stripe||relay?theme.accent:tint);
-        } else {
-          const vertical=sample-horizon;
-          const depth=focal/(ch*2*Math.max(.18,Math.abs(vertical)));
-          if(depth>20) continue;
-          const wx=p.x+dx*depth,wy=p.y+dy*depth;
-          const tx=frac(wx),ty=frac(wy);
-          const ceiling=vertical<0;
-          const ux=Math.floor(wx),uy=Math.floor(wy);
-          const grit=noise(Math.floor(wx*13),Math.floor(wy*13));
-          const lx=Math.min(tx,1-tx),ly=Math.min(ty,1-ty);
-          const grid=lx<.043||ly<.043;
-          const metallic=1/(1+depth*.30+depth*depth*.025);
-          const conduit=ceiling && (ux%3===0 || uy%3===0) && (lx<.11 || ly<.11);
-          const stripe=!ceiling && ((ux+uy+100)%5===0) && ((tx>.42 && tx<.54) || (ty>.42 && ty<.54));
-          const checker=(ux+uy)&1;
-          let power=.06+metallic*(ceiling?.34:.52)*(grit*.31+(checker?.57:.80));
-          if(grid)power=metallic*(ceiling?.44:.67)+.15;
-          if(conduit||stripe)power=metallic*.59+.17;
-          const glyph=conduit?'=':stripe?'-':grid?(lx<.043&&ly<.043?'+':lx<.043?'|':'-'):(grit>.68?(ceiling?':':';'):checker?'.':'·');
-          this.glyph(x,y,glyph,power,conduit||stripe?theme.accent:theme.floor);
-        }
-      }
-    }
-
-    const projections=[];
-    for(const entity of (state.entities || [])) {
-      if(entity.alive===false || !MODELS[entity.type]) continue;
-      const rx=entity.x-p.x,ry=entity.y-p.y;
-      const d=rx*c+ry*s,q=-rx*s+ry*c;
-      if(d>.14 && d<20)projections.push({entity,d,q});
-    }
-    projections.sort((a,b)=>b.d-a.d);
-    const locked=Number.isFinite(state.required) && state.cores<state.required;
-    for(const item of projections)this.entity(item,focal,horizon,t,locked);
-
-    ctx.fillStyle=this.overlay;ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='rgba(4,2,12,.08)';
-    for(let y=1;y<H;y+=4)ctx.fillRect(0,y,W,1);
-    this.instrument(t,flash,hit,bob,p.energy,horizon*ch,p.dashing||0);
-  }
-
-  entity({entity:e,d,q},focal,horizon,t,locked) {
-    const m=MODELS[e.type];
-    const foe=e.type==='shade'||e.type==='warden';
-    const stationary=e.type==='exit';
-    const phase=e.phase??((e.x*19+e.y*9)%TAU);
-    const z=(Math.sin(t*(foe?6:2.5)+phase)*(foe?.028:.057))*(stationary?0:1);
-    const sh=m.scale*focal/(d*this.ch),sw=m.width*m.scale*focal/(d*this.cw);
-    const cx=(this.W*.5+q/d*focal)/this.cw;
-    const x0=cx-sw*.5;
-    const bottom=horizon+(.5-m.lift-z)*focal/(d*this.ch);
-    const top=bottom-sh;
-    const rowCount=m.pose.length,colCount=m.pose[0].length;
-    const visibility=foe ? clamp(1.19-d*.058,.25,1) : clamp(1.16-d*.047,.37,1);
-    const shimmer=.90 + Math.sin(t*3+phase)*.09;
-    const charging=foe && e.charge>0;
-    const damaged=foe && e.flash>0;
-    const tint=stationary && (locked || e.locked || e.active===false) ? 0 : charging?4:damaged?5:m.tint;
-    for(let x=Math.max(0,Math.floor(x0));x<Math.min(this.cols,Math.ceil(x0+sw));x++) {
-      if(this.depth[x]<d-.074)continue;
-      const xx=clamp(Math.floor((x+.5-x0)/sw*colCount),0,colCount-1);
-      for(let y=Math.max(0,Math.floor(top));y<Math.min(this.rows,Math.ceil(bottom));y++) {
-        const yy=clamp(Math.floor((y+.5-top)/sh*rowCount),0,rowCount-1);
-        let char=m.pose[yy][xx];
-        if(char===' ')continue;
-        const glow=char==='O' || (!foe && char==='@');
-        if(foe && char==='@' && noise(xx+Math.floor(t*3),yy)>.81)char='#';
-        if(!glow && !foe && noise(yy+Math.floor(t*16),xx)>.982)continue;
-        const signal=charging ? .13+.16*Math.abs(Math.sin(t*18)) : damaged?.17:0;
-        const lum=visibility*(glow?1:char==='@'?.72:char==='#'?.56:.49)*shimmer+signal;
-        this.ctx.fillStyle='rgba(7,4,12,.85)';
-        this.ctx.fillRect(x*this.cw,y*this.ch,this.cw+.15,this.ch+.15);
-        this.glyph(x,y,char,lum,glow&&foe?(charging?4:3):tint);
-      }
-    }
-  }
-
-  instrument(t,flash,hit,bob,energy,horizon,dashing) {
-    const {ctx,W,H}=this;
-    const unit=clamp(Math.min(W,H)*.0023,.67,1.6);
-    const y=H*(this.narrow ? .80 : .87)+bob*2.2;
-    const x=W*.5;
-    // A levitating energy prism; intentionally not a representation of a real device.
-    ctx.save();ctx.translate(x,y);ctx.scale(unit,unit);
-    const red=(energy??100)<16;
-    const l=flash*16;
-    const halo=ctx.createRadialGradient(0,0,0,0,0,64+l);
-    halo.addColorStop(0,red?'rgba(255,85,134,.20)':`rgba(136,115,255,${.15+flash*.37})`);
-    halo.addColorStop(1,'transparent');
-    ctx.fillStyle=halo;ctx.fillRect(-80,-80,160,160);
-    ctx.fillStyle='rgba(10,7,22,.72)';
-    ctx.strokeStyle='rgba(160,113,235,.62)';ctx.lineWidth=1;
-    ctx.beginPath();ctx.moveTo(-52,52);ctx.lineTo(-47,17);ctx.lineTo(-20,-6);ctx.lineTo(-7,-16);ctx.lineTo(7,-16);ctx.lineTo(20,-6);ctx.lineTo(47,17);ctx.lineTo(52,52);ctx.fill();ctx.stroke();
-    ctx.strokeStyle='rgba(185,145,255,.35)';
-    ctx.beginPath();ctx.moveTo(-38,40);ctx.lineTo(-35,21);ctx.lineTo(-16,6);ctx.moveTo(38,40);ctx.lineTo(35,21);ctx.lineTo(16,6);ctx.stroke();
-    ctx.rotate(Math.sin(t*1.8)*.27);
-    const pulse=.80+Math.sin(t*6)*.12;
-    ctx.strokeStyle=red?`rgba(255,85,134,${pulse})`:`rgba(165,251,243,${pulse})`;
-    ctx.lineWidth=1.8+flash*1.5;
-    ctx.beginPath();ctx.moveTo(0,-13-l*.25);ctx.lineTo(12+l*.21,0);ctx.lineTo(0,13+l*.25);ctx.lineTo(-12-l*.21,0);ctx.closePath();ctx.stroke();
-    ctx.font='bold 10px monospace';ctx.fillStyle=red?'#ff90a8':'#ccfff7';ctx.textAlign='center';
-    ctx.fillText('+',0,3);
-    ctx.restore();
-
-    if(flash>.02) {
-      const cx=W*.5,cy=horizon;
-      ctx.save();
-      ctx.globalAlpha=flash*.51;
-      const bolt=ctx.createLinearGradient(cx,cy,cx,y);
-      bolt.addColorStop(0,'rgba(215,255,248,0)');bolt.addColorStop(.32,'rgba(182,251,244,.88)');bolt.addColorStop(1,'rgba(183,136,255,.65)');
-      ctx.strokeStyle=bolt;ctx.lineWidth=3.4*unit;
-      for(const n of [-1,1]) {
-        ctx.beginPath();ctx.moveTo(cx+n*(16+flash*15)*unit,y);ctx.quadraticCurveTo(cx+n*16*unit,(cy+y)*.5,cx,cy);ctx.stroke();
-      }
-      ctx.strokeStyle='rgba(212,241,255,.48)';ctx.lineWidth=1;
-      ctx.beginPath();ctx.ellipse(cx,cy,(1-flash)*38+8,(1-flash)*19+4,0,0,TAU);ctx.stroke();
-      ctx.restore();
-    }
-    if(dashing>.02) {
-      const p=clamp(dashing/.18,0,1);
-      ctx.strokeStyle=`rgba(145,222,252,${p*.28})`;ctx.lineWidth=1.25;
-      for(let i=0;i<9;i++) {
-        const originX=noise(i,6)*W,originY=noise(i,12)*H;
-        if(Math.abs(originX-W*.5)<W*.3)continue;
-        const start=.65+(1-p)*.30;
-        ctx.beginPath();ctx.moveTo(x+(originX-x)*start,horizon+(originY-horizon)*start);
-        ctx.lineTo(originX,originY);ctx.stroke();
-      }
-    }
-    if(hit>.03) {
-      const pain=ctx.createRadialGradient(W*.5,H*.49,H*.12,W*.5,H*.5,Math.hypot(W*.51,H*.53));
-      pain.addColorStop(.24,'transparent');pain.addColorStop(1,`rgba(224,31,89,${hit*.57})`);
-      ctx.fillStyle=pain;ctx.fillRect(0,0,W,H);
-      ctx.fillStyle=`rgba(251,108,147,${hit*.11})`;
-      for(let n=0;n<4;n++) {
-        const j=noise(n,Math.floor(t*27));
-        ctx.fillRect(n%2?0:W*.49,H*j,W*.51,1+3*j);
-      }
-    }
-  }
+const dims=canvas=>{const r=canvas.getBoundingClientRect();return [Math.max(1,Math.round(r.width)),Math.max(1,Math.round(r.height))];};
+export class Renderer{
+ constructor(canvas){
+ this.canvas=canvas;this.quality='auto';this.level=1;this.stats={backend:'',quality:'medium',fps:0,drawCalls:0};this.frames=0;this.elapsed=0;this.slow=0;this.fast=0;this.clock=0;
+ const a={alpha:false,antialias:false,stencil:false,depth:true,preserveDrawingBuffer:false,powerPreference:'high-performance'};
+ try{this.gl=canvas.getContext('webgl',a)||canvas.getContext('experimental-webgl',a);if(!this.gl)throw Error('WebGL unavailable');this.init();}catch(e){this.fallback(e);return;}
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;});canvas.addEventListener('webglcontextrestored',()=>{try{this.lost=false;this.init();}catch(e){this.fallback(e);}});
+ }
+ fallback(e){let cv=this.canvas;if(this.gl){const other=document.createElement('canvas');other.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';cv.parentNode.insertBefore(other,cv.nextSibling);cv=other;}
+ this.soft=new SoftwareRenderer(cv);this.gl=null;this.stats.backend='Canvas 2D';this.stats.quality='low';this.stats.drawCalls=0;this.stats.fallbackReason=String(e&&e.message||e);}
+ init(){const gl=this.gl;this.sc=program(gl,VSC,FSC,['aPos','aColor','aMat'],'uObj uAngle uCam uView uPitch uTool uFog uGlow uTime');
+ this.pp=program(gl,VP,FP,['aQuad'],'uScene uAtlas uGrid uFog uSky uFX uAspect');
+ this.fb=gl.createFramebuffer();this.rb=gl.createRenderbuffer();this.target=gl.createTexture();this.at=atlas(gl);
+ this.quad=makeBuf(gl,new Float32Array([-1,-1,3,-1,-1,3]));this.cache=new Map();this.sections=[];this.sig=null;this.width=0;this.height=0;this.stats.backend='WebGL 1';this.resize();}
+ setQuality(q){const target=String(q||'auto').toLowerCase();this.quality=Q.includes(target)?target:'auto';this.level=this.quality==='auto'?1:Q.indexOf(this.quality);
+ this.fast=this.slow=0;if(this.soft && this.soft.setQuality)this.soft.setQuality(this.quality);this.resize();}
+ resize(){if(this.soft){this.soft.resize();return;}if(!this.gl||this.lost)return;
+ const [w,h]=dims(this.canvas),l=this.level,caps=[720,960,1280],maxH=[460,620,800],scale=Math.min(1,caps[l]/w,maxH[l]/h);
+ const W=Math.max(2,Math.round(w*scale)),H=Math.max(2,Math.round(h*scale));
+ if(W===this.width&&H===this.height&&this._l===l)return;this.width=W;this.height=H;this._l=l;
+ this.canvas.width=W;this.canvas.height=H;this.cols=Math.max(32,Math.round(W/[6.9,6.4,6.1][l]));this.rows=Math.max(20,Math.round(H/[9.5,9.3,9.1][l]));
+ this.tw=this.cols*[2,3,3][l];this.th=this.rows*[3,4,4][l];this.stats.quality=Q[l];this.stats.internal=this.tw+'×'+this.th;this.stats.output=W+'×'+H;
+ const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.target);params(gl,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,this.tw,this.th,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ gl.bindRenderbuffer(gl.RENDERBUFFER,this.rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,this.tw,this.th);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,this.fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.target,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,this.rb);
+ if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete framebuffer');gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+ collect(dt){if(dt>0&&dt<.3){this.elapsed+=dt;this.frames++;}if(this.elapsed>1.15){const fps=this.frames/this.elapsed;this.stats.fps=Math.round(fps);this.frames=this.elapsed=0;
+ if(this.quality==='auto'&&!this.soft){this.slow=fps<34?this.slow+1:0;this.fast=fps>57?this.fast+1:0;
+ if(this.slow>=2&&this.level>0){this.level--;this.fast=this.slow=0;this.resize();}else if(this.fast>=15&&this.level<1){this.level++;this.fast=this.slow=0;this.resize();}}}}
+ bind(b){const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,b.b);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,28,12);gl.vertexAttribPointer(2,1,gl.FLOAT,false,28,24);gl.drawArrays(gl.TRIANGLES,0,b.n);this.calls++;}
+ prop(type,pose,mode,stage,x,y,z,yaw,scale=1){const key=[type,pose,mode,stage].join('|');let rec=this.cache.get(key);if(!rec){const m=model(type,pose,mode,stage);rec=makeBuf(this.gl,m.v.subarray(0,m.n));this.cache.set(key,rec);}
+ const g=this.gl,u=this.sc.u;g.uniform4f(u.uObj,x,y,z,scale);g.uniform1f(u.uAngle,yaw);this.bind(rec);}
+ draw(st,dt=1/60){this.collect(dt);if(this.soft){this.soft.draw(st,dt);this.stats.quality=this.soft.quality+(this.soft.resScale<.99?' · adaptive':'');this.stats.internal=this.soft.canvas.width+'×'+this.soft.canvas.height;return;}if(this.lost||!st||!st.player||!st.map)return;
+ const gl=this.gl,p=st.player,stage=st.stage||1,theme=palette(stage),t=st.time||0,aspect=this.width/this.height, pitch=clamp(p.pitch||0,-.9,.9);
+ this.clock+=Math.min(.1,dt||0);if(this.clock>=(this.check||0)||this.map!==st.map||this.revision!==st.mapRevision){this.revision=st.mapRevision;this.check=this.clock+.24;this.map=st.map;
+ // Gates have their own model. Opening one must not rebuild an entire district.
+ const sig=stage+':'+st.map.join('/').replace(/D/g,'.');if(sig!==this.sig){this.sig=sig;this.sections.forEach(b=>gl.deleteBuffer(b.b));this.sections=sectors(gl,st.map.map(r=>r.replace(/D/g,'.')),stage);
+ if(this.stage!==stage){this.cache.forEach(b=>gl.deleteBuffer(b.b));this.cache.clear();this.stage=stage;}}}
+ const ca=Math.cos(p.angle),sa=Math.sin(p.angle),fx=clamp((p.flash||0)/.24,0,1),hit=clamp((p.hit||0)/.55,0,1),bob=Math.sin(t*10.2)*(p.moving||0)*.012;
+ const focal=1.55,xf=focal/aspect,eye=.67+bob;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,this.fb);gl.viewport(0,0,this.tw,this.th);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.useProgram(this.sc.p);let u=this.sc.u;gl.uniform4f(u.uCam,p.x,eye,p.y,fx);gl.uniform4f(u.uView,ca,sa,xf,focal);gl.uniform1f(u.uPitch,pitch);gl.uniform3fv(u.uFog,theme.fog);gl.uniform3fv(u.uGlow,theme.lamp);gl.uniform1f(u.uTime,t%2048);gl.uniform1f(u.uTool,0);
+ gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.enableVertexAttribArray(2);gl.uniform4f(u.uObj,0,0,0,1);gl.uniform1f(u.uAngle,0);gl.depthRange(.012,1);this.calls=0;
+ const slope=(1/xf)*1.15+.20;
+ for(const b of this.sections){const dx=b.x-p.x,dz=b.z-p.y,front=dx*ca+dz*sa,side=dz*ca-dx*sa;
+ if(front< -4.5||front>38||Math.abs(side)>Math.max(0,front)*slope+5.8)continue;this.bind(b);}
+ for(const e of st.entities||[]){const opening=e.type==='door'&&e.alive===false&&Number.isFinite(e.openedAt)&&t>=e.openedAt&&t-e.openedAt<.55;if((e.alive===false&&!opening)||!e.type)continue;const dx=e.x-p.x,dz=e.y-p.y,dep=dx*ca+dz*sa;
+ if(dep<-.85||dep>24||Math.abs(dz*ca-dx*sa)>Math.max(0,dep)*slope+.86)continue;
+ const type=e.type,foe=['shade','warden','brute','boss','drone'].includes(type),osc=foe||['core','beacon','hazard','cell','generator'].includes(type);
+ let mode=(e.active||e.used||e.open||(type==='exit'&&st.cores>=st.required))?1:0;if(foe&&e.flash>0)mode|=2;else if(foe&&e.charge>0)mode|=4;
+ const speed=foe?8:3,phase=e.phase||0,pose=osc?(Math.floor(t*speed+phase*2)&7):0;
+ // Local model faces -Z: orient information panels to the player, physical actors turn toward them.
+ let yaw=Math.atan2(-dx,dz);if(type==='door'){const r=st.map[e.y|0],x=e.x|0;yaw=('#12345'.includes(r[x-1]||'!')||'#12345'.includes(r[x+1]||'!'))?0:Math.PI*.5;}
+ const lift=opening?1.65*(1-Math.pow(1-clamp((t-e.openedAt)/.55,0,1),2)):type==='drone'?Math.sin(t*2.6+phase)*.057:0;this.prop(type,pose,opening?0:mode,stage,e.x,lift,e.y,yaw);
+ if(st.waypoint===e){const my=type==='door'||type==='exit'?1.4:type==='generator'||type==='beacon'?.85:type==='crate'?.53:.81;this.prop('objective',0,0,stage,e.x,my+.033*Math.sin(t*2.8),e.y,yaw);}}
+ gl.depthRange(0,.010);gl.uniform1f(u.uTool,1);this.prop('scanner',Math.floor(t*4)&7,fx>.2?1:0,stage,.016+(p.moving||0)*Math.cos(t*5)*.003,bob*.27-.004,.035,0,1);gl.depthRange(0,1);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.width,this.height);gl.disable(gl.DEPTH_TEST);gl.useProgram(this.pp.p);u=this.pp.u;
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);gl.uniform1i(u.uScene,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.at);gl.uniform1i(u.uAtlas,1);
+ gl.uniform2f(u.uGrid,this.cols,this.rows);gl.uniform3fv(u.uFog,theme.fog);gl.uniform3fv(u.uSky,theme.sky);gl.uniform4f(u.uFX,fx,hit,.50-.5*Math.tan(pitch)*focal,0);gl.uniform1f(u.uAspect,aspect);
+ gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);gl.bindBuffer(gl.ARRAY_BUFFER,this.quad.b);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);this.stats.drawCalls=this.calls+1;
+ }
 }

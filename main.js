@@ -1,57 +1,49 @@
-import { Game } from './game.js';
-import { Renderer } from './render.js';
+import { Game } from './game.js?v=0.2.0';
+import { Renderer } from './render.js?v=0.2.0';
+import { GameAudio } from './audio.js?v=0.2.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
 const renderer = new Renderer($('screen'));
 const keys = new Set();
 const input = {forward:0, strafe:0, turn:0};
-let moveX=0, moveY=0, look=0, last=0, previous='', muted=false;
-let movePointer=null, lookPointer=null, lookX=0, dragPointer=null, mouseX=0;
+let moveX=0, moveY=0, look=0, pitch=0, last=0, previous='', muted=false;
+let accumulator=0, hudElapsed=0, frames=0, fpsTime=0, measuredFps=0, renderElapsed=0, rafSamples=[], firstFrame=true;
+let movePointer=null, lookPointer=null, lookX=0, lookY=0, dragPointer=null, mouseX=0, mouseY=0;
 const overlay=$('overlay'), canvas=$('screen'), body=document.body;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const isTouch=()=>matchMedia('(any-pointer: coarse)').matches;
 const storage={get(key, def){try{return localStorage.getItem(key)??def;}catch{return def}},set(key,v){try{localStorage.setItem(key,v)}catch{}}};
 let best=Number(storage.get('neon-veil-best','0'))||0;
 muted=storage.get('neon-veil-muted','0')==='1';
-let audio=null;
-function unlockAudio(){
-  if(muted) return;
-  try{
-    audio??=new (window.AudioContext||window.webkitAudioContext)();
-    if(audio.state==='suspended') audio.resume().catch(()=>{});
-  }catch{}
-}
-// Original, non-musical synthetic UI and game sound effects.
-function sfx(event){
-  if(muted||!audio||audio.state!=='running')return;
-  const kind=typeof event==='string'?event:event?.type;
-  const profiles={
-    pulse:[120,540,.12,'sawtooth',.075],dash:[90,260,.19,'triangle',.065],
-    hit:[100,42,.22,'sawtooth',.07],core:[250,710,.22,'sine',.09],
-    pickup:[420,810,.13,'sine',.05],stage:[110,480,.30,'triangle',.085],
-    dead:[140,40,.48,'triangle',.06],victory:[220,880,.42,'sine',.07],
-    blocked:[180,90,.09,'square',.025],charge:[440,610,.08,'sine',.035]
-  };
-  const p=profiles[kind];if(!p)return;
-  const [f1,f2,d,type,amp]=p,t=audio.currentTime;
-  const o=audio.createOscillator(),g=audio.createGain();
-  o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+d);
-  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(amp,t+.012);
-  g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(audio.destination);
-  o.start(t);o.stop(t+d);o.onended=()=>{o.disconnect();g.disconnect()};
-}
-game.onEvent=sfx;
+const audio=new GameAudio();
+let volume=clamp(Number(storage.get('neon-veil-volume','65'))||0,0,100);
+let quality=storage.get('neon-veil-quality','low');
+if(!['auto','low','medium','high'].includes(quality))quality='auto';
+function unlockAudio(){if(!muted)audio.unlock()}
+audio.setVolume(volume/100);audio.setMuted(muted);
+game.onEvent=(event,detail)=>audio.event(event,detail,game);
 function soundToggle(){
   muted=!muted;storage.set('neon-veil-muted',muted?'1':'0');
+  audio.setMuted(muted);
   $('muteButton')?.setAttribute('aria-pressed',String(muted));
   $('muteButton')?.setAttribute('title',muted?'Включить звук':'Выключить звук');
   if(!muted) unlockAudio();
 }
 $('muteButton')?.setAttribute('aria-pressed',String(muted));
 $('muteButton')?.addEventListener('click',soundToggle);
+const qualityInput=$('graphicsQuality'), volumeInput=$('volume');
+function applyQuality(next){
+  if(!['auto','low','medium','high'].includes(next))return;
+  quality=next;storage.set('neon-veil-quality',quality);renderer.setQuality?.(quality);
+  setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));
+}
+if(qualityInput){qualityInput.value=quality;qualityInput.addEventListener('change',()=>applyQuality(qualityInput.value))}
+if(volumeInput){volumeInput.value=volume;volumeInput.addEventListener('input',()=>{volume=clamp(Number(volumeInput.value),0,100);storage.set('neon-veil-volume',String(volume));audio.setVolume(volume/100)})}
+applyQuality(quality);
+$('restartButton')?.addEventListener('click',()=>{clearInput();unlockAudio();game.restart()});
 function clearInput(){
-  keys.clear();moveX=moveY=look=0;movePointer=lookPointer=dragPointer=null;
+  keys.clear();moveX=moveY=look=pitch=accumulator=0;movePointer=lookPointer=dragPointer=null;
   const knob=$('moveKnob');
   knob?.style.setProperty('--move-x','0px');knob?.style.setProperty('--move-y','0px');
 }
@@ -104,12 +96,12 @@ canvas.addEventListener('pointerdown',e=>{
   if(canvas.requestPointerLock&&!isTouch()){
     try{const p=canvas.requestPointerLock();p?.catch?.(()=>{});}catch{}
   }
-  dragPointer=e.pointerId;mouseX=e.clientX;
+  dragPointer=e.pointerId;mouseX=e.clientX;mouseY=e.clientY;
   try{canvas.setPointerCapture(e.pointerId)}catch{}
 });
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&game.status==='playing')look+=e.movementX*.0029});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&game.status==='playing'){look+=e.movementX*.0029;pitch-=e.movementY*.0018}});
 canvas.addEventListener('pointermove',e=>{
-  if(dragPointer===e.pointerId&&document.pointerLockElement!==canvas){look+=(e.clientX-mouseX)*.006;mouseX=e.clientX}
+  if(dragPointer===e.pointerId&&document.pointerLockElement!==canvas){look+=(e.clientX-mouseX)*.006;pitch-=(e.clientY-mouseY)*.004;mouseX=e.clientX;mouseY=e.clientY}
 });
 canvas.addEventListener('pointerup',e=>{if(dragPointer===e.pointerId){dragPointer=null}});
 canvas.addEventListener('pointercancel',()=>{dragPointer=null});
@@ -128,29 +120,44 @@ pad?.addEventListener('pointermove',e=>{if(movePointer===e.pointerId)updateMove(
 function endMove(e){if(movePointer!==e.pointerId)return;movePointer=null;moveX=moveY=0;knob?.style.setProperty('--move-x','0px');knob?.style.setProperty('--move-y','0px')}
 pad?.addEventListener('pointerup',endMove);pad?.addEventListener('pointercancel',endMove);pad?.addEventListener('lostpointercapture',endMove);
 const lookPad=$('lookPad');
-lookPad?.addEventListener('pointerdown',e=>{if(game.status!=='playing'||lookPointer!==null)return;e.preventDefault();lookPointer=e.pointerId;lookX=e.clientX;lookPad.setPointerCapture(e.pointerId)});
-lookPad?.addEventListener('pointermove',e=>{if(lookPointer===e.pointerId){look+=(e.clientX-lookX)*.007;lookX=e.clientX}});
+lookPad?.addEventListener('pointerdown',e=>{if(game.status!=='playing'||lookPointer!==null)return;e.preventDefault();lookPointer=e.pointerId;lookX=e.clientX;lookY=e.clientY;lookPad.setPointerCapture(e.pointerId)});
+lookPad?.addEventListener('pointermove',e=>{if(lookPointer===e.pointerId){look+=(e.clientX-lookX)*.007;pitch-=(e.clientY-lookY)*.003;lookX=e.clientX;lookY=e.clientY}});
 function endLook(e){if(lookPointer===e.pointerId)lookPointer=null}
 lookPad?.addEventListener('pointerup',endLook);lookPad?.addEventListener('pointercancel',endLook);lookPad?.addEventListener('lostpointercapture',endLook);
 function setText(id,value){const el=$(id);if(el&&el.textContent!==String(value))el.textContent=String(value)}
 function setVisible(el,visible){el?.classList.toggle('hidden',!visible);if(el)el.hidden=!visible}
+let radarKey='', radarBackground=null;
 function drawRadar(){
   const c=$('radar');if(!c||!game.map||!game.player)return;
   const ctx=c.getContext('2d'), size=c.width, w=game.map[0].length,h=game.map.length;
   const step=Math.min((size-12)/w,(size-12)/h), ox=(size-w*step)/2, oy=(size-h*step)/2;
-  ctx.clearRect(0,0,size,size);ctx.fillStyle='rgba(4,6,15,.65)';ctx.fillRect(0,0,size,size);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    ctx.fillStyle=game.map[y][x]==='.'?'#17152a':'#463b64';
-    ctx.fillRect(ox+x*step,oy+y*step,Math.max(1,step-.5),Math.max(1,step-.5));
+  const key=game.map.join('|')+'|'+size;
+  if(key!==radarKey){
+    radarKey=key;
+    radarBackground=document.createElement('canvas');radarBackground.width=radarBackground.height=size;
+    const r=radarBackground.getContext('2d');r.fillStyle='#090916';r.fillRect(0,0,size,size);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const ch=game.map[y][x];
+      r.fillStyle=ch==='D'?'#ed8a56':/[#12345]/.test(ch)?'#494261':ch==='~'?'#213c44':ch==='='?'#283043':'#181927';
+      r.fillRect(ox+x*step,oy+y*step,Math.max(1,step-.35),Math.max(1,step-.35));
+    }
   }
+  ctx.drawImage(radarBackground,0,0);
+  const icons={core:'#65f6e5',terminal:'#65f6e5',switch:'#65f6e5',generator:'#f8d57d',beacon:'#f8d57d',door:'#f59c6c',exit:'#8effa9',log:'#b58aff',loot:'#b58aff',med:'#89f7a9',cell:'#85cfff',crate:'#e6be86',hazard:'#fc7495'};
   for(const e of game.entities||[]){
-    if(!e.alive||!['core','exit'].includes(e.type))continue;
-    ctx.fillStyle=e.type==='core'?'#67f4e6':game.cores===game.required?'#a2ffb8':'#f59469';
-    ctx.beginPath();ctx.arc(ox+e.x*step,oy+e.y*step,Math.max(1.4,step*.34),0,Math.PI*2);ctx.fill();
+    if(!e.alive||!icons[e.type])continue;
+    ctx.fillStyle=e.used||e.active?'#587981':icons[e.type];
+    ctx.fillRect(ox+e.x*step-step*.29,oy+e.y*step-step*.29,Math.max(2,step*.58),Math.max(2,step*.58));
   }
+  const q=game.waypoint;if(q&&Number.isFinite(q.x)&&Number.isFinite(q.y)){ctx.strokeStyle='#ffffff';ctx.lineWidth=1.15;ctx.strokeRect(ox+q.x*step-step*.55,oy+q.y*step-step*.55,step*1.1,step*1.1);}
   const p=game.player;
   ctx.save();ctx.translate(ox+p.x*step,oy+p.y*step);ctx.rotate(p.angle);ctx.fillStyle='#fff';
-  ctx.beginPath();ctx.moveTo(step*.85,0);ctx.lineTo(-step*.48,step*.45);ctx.lineTo(-step*.48,-step*.45);ctx.closePath();ctx.fill();ctx.restore();
+  ctx.beginPath();ctx.moveTo(step*.89,0);ctx.lineTo(-step*.54,step*.54);ctx.lineTo(-step*.54,-step*.54);ctx.closePath();ctx.fill();ctx.restore();
+}
+function updateMeters(p){
+  setText('hp',Math.max(0,Math.round(p.hp??100)));setText('energy',Math.max(0,Math.round(p.energy??100)));
+  $('hud')?.style.setProperty('--health',clamp((p.hp??100),0,100)+'%');
+  $('hud')?.style.setProperty('--energy',clamp((p.energy??100),0,100)+'%');
 }
 function showState(){
   const playing=game.status==='playing';
@@ -162,28 +169,45 @@ function showState(){
     if(game.status==='victory'||game.status==='dead'){
       best=Math.max(best,game.score||0);storage.set('neon-veil-best',String(best));
     }
-    if(game.status==='menu'){setText('overlayTitle','NEON VEIL');setText('overlayText','Сигнал исчез. Три сектора. Соберите ядра и доберитесь до точки эвакуации.');setText('startButton','Начать операцию')}
+    if(game.status==='menu'){setText('overlayTitle','NEON VEIL');setText('overlayText','Войдите в карантинный район: трамвайное депо, насосная, крыша реактора. Осматривайте объекты, открывайте проходы и дождитесь эвакуации. Нажимайте E у объектов.');setText('startButton','Начать операцию')}
     if(game.status==='paused'){setText('overlayTitle','ПАУЗА');setText('overlayText','Операция приостановлена. Тьма подождёт.');setText('startButton','Продолжить')}
     if(game.status==='dead'){setText('overlayTitle','СИГНАЛ ПОТЕРЯН');setText('overlayText','Очки: '+game.score+' · Рекорд: '+best);setText('startButton','Повторить')}
-    if(game.status==='victory'){setText('overlayTitle','СИГНАЛ ВОССТАНОВЛЕН');setText('overlayText','Три сектора пройдены. Очки: '+game.score+' · Рекорд: '+best);setText('startButton','Новая операция')}
+    if(game.status==='victory'){setText('overlayTitle','СИГНАЛ ВОССТАНОВЛЕН');setText('overlayText','Операция завершена. Очки: '+game.score+' · Рекорд: '+best);setText('startButton','Новая операция')}
   }
   const p=game.player||{};
-  setText('hp',Math.max(0,Math.round(p.hp??100)));setText('energy',Math.max(0,Math.round(p.energy??100)));
-  setText('stage',String(game.stage??1).padStart(2,'0')+'/03');setText('score',String(game.score??0).padStart(5,'0'));
-  setText('objective',game.objective||'');setText('message',game.message||'');setText('prompt',game.prompt||'');drawRadar();
-  $('hud')?.style.setProperty('--health',clamp((p.hp??100),0,100)+'%');
-  $('hud')?.style.setProperty('--energy',clamp((p.energy??100),0,100)+'%');
+  updateMeters(p);
+  setText('stage',String(game.stage??1).padStart(2,'0')+'/'+String(game.totalStages||3).padStart(2,'0'));setText('score',String(game.score??0).padStart(5,'0'));
+  setText('objective',game.objective||'');setText('message',game.message||'');setText('prompt',game.prompt||'');
+  setText('questDetails',game.questDetails||game.stageName||'');setVisible($('restartButton'),game.status==='paused');
+  setText('fps',measuredFps||'—');setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));drawRadar();
 }
+// Independent fixed-step simulation; rendering and HUD are decoupled.
+const STEP=1/60;
 function update(now){
-  const dt=Math.min(.05,last?(now-last)/1000:0);last=now;
-  if(game.status==='playing'){
+  const elapsed=last?Math.max(0,(now-last)/1000):0;last=now;
+  const dt=Math.min(.12,elapsed);
+  const playing=game.status==='playing';
+  if(playing){
     input.forward=clamp((keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+moveY,-1,1);
     input.strafe=clamp((keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+moveX,-1,1);
     input.turn=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);
-    input.look=look;look=0;game.tick(dt,input);
+    accumulator=Math.min(accumulator+dt,STEP*5);
+    let n=0;
+    while(accumulator>=STEP && n++<5){
+      input.look=look;input.pitch=pitch;look=pitch=0;game.tick(STEP,input);accumulator-=STEP;
+    }
+  }else accumulator=0;
+  audio.update(game,dt);
+  // The GPU path draws once per frame; menu/paused only 15 fps.
+  renderElapsed+=dt;
+  if(game.map&&game.player&&(playing||firstFrame||renderElapsed>=1/15)){
+    renderer.draw(game,Math.min(.14,renderElapsed));renderElapsed=0;firstFrame=false;
   }
-  if(game.map&&game.player)renderer.draw(game,dt);
-  showState();requestAnimationFrame(update)
+  if(playing&&elapsed>0&&elapsed<.5){frames++;fpsTime+=elapsed;rafSamples.push(elapsed);if(fpsTime>=1){measuredFps=Math.round(frames/fpsTime);frames=fpsTime=0;const sorted=rafSamples.sort((a,b)=>a-b);document.body.dataset.fps=String(measuredFps);document.body.dataset.p95Ms=String(Math.round((sorted[Math.floor((sorted.length-1)*.95)]||0)*1000));rafSamples=[];}}
+  else if(!playing){frames=fpsTime=0;rafSamples=[];}
+  hudElapsed+=dt;
+  if(previous!==game.status||hudElapsed>=.10){showState();hudElapsed=0;}
+  requestAnimationFrame(update);
 }
 window.addEventListener('resize',()=>renderer.resize());
 window.addEventListener('orientationchange',()=>renderer.resize());

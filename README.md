@@ -1,39 +1,53 @@
-# NEON VEIL
+# NEON VEIL · DARKLINE ARCADE
 
 [![ИГРАТЬ — PLAY NOW](https://img.shields.io/badge/%E2%96%B6%20%D0%98%D0%93%D0%A0%D0%90%D0%A2%D0%AC-PLAY%20NOW-7C4DFF?style=for-the-badge)](https://darklinedixx.github.io/neon-veil/)
 
-**[Открыть игру / Play instantly](https://darklinedixx.github.io/neon-veil/)** — без установки и скачивания.
+**[ОТКРЫТЬ ИГРУ](https://darklinedixx.github.io/neon-veil/)** — браузерная версия, без установки и скачивания.
 
-**Original ASCII first-person sci-fi survival game.** A signal led you into three abandoned sectors. Recover the cores, keep your energy alive, and reach extraction before the shades consume the grid.
+## Протокол разлома — v0.2
 
-A dependency-free browser game, rendered as a live perspective field of text characters. No network connection is required during play after the page loads. All game code and art are original procedural assets; no external game assets.
+Оригинальный атмосферный ASCII-экшен от первого лица. После исчезновения сигнала оператор спускается в заброшенный район, пытаясь найти выжившего ремонтного дрона и открыть путь к эвакуации.
 
-## Play
+- **Двор последнего трамвая** — найти ручной привод и открыть ворота депо.
+- **Насосная № 6** — добыть плавкий ключ, восстановить насос и осушить затопленный проход.
+- **Реактор рассвета** — запустить маяк, выжить до прибытия кабины, при желании включить резервную линию.
 
-Run a static web server from the project directory:
+Пять различных типов противников, физическое перемещение, столкновения, расход энергии, рывок, интерактивные двери и механизмы, аварийные запасы, необязательные записи и работающий радар.
+
+## Управление
+
+| Действие | ПК | Телефон |
+|---|---|---|
+| Передвижение | WASD | левый джойстик |
+| Обзор | мышь или ← → | свайп справа |
+| Импульс | пробел / ЛКМ после захвата мыши | кнопка импульса |
+| Рывок | Shift | кнопка рывка |
+| Действие | E рядом с объектом | кнопка действия |
+| Пауза | Esc / P | ⏸ |
+
+Радар показывает расположение цели; подпись задания содержит направление и расстояние. Игра поддерживает мобильную ориентацию экрана; рекомендована горизонтальная.
+
+## Производительность
+
+В версии 0.2 игровой мир отрисовывается WebGL 1 с ASCII-проходом на GPU. Модели и сцены процедурные, без скачивания игровых ресурсов. Предусмотрен облегчённый Canvas fallback для систем без WebGL. В настройках доступны профили Auto, Low, Medium и High, а HUD показывает фактическую частоту кадров. На старых ноутбуках начните с Low; производительность зависит от драйвера и браузера.
+
+Игровая симуляция обновляется фиксированным шагом. Радар и HUD обновляются реже отрисовки. Пространственные звуковые эффекты и окружающая атмосфера генерируются Web Audio из оригинальных сигналов и шумов. Предпочтения и рекорд хранятся только на устройстве.
+
+## Разработка
+
+Откройте локальный сервер из папки проекта:
 
 ```sh
 python3 -m http.server 8080
-```
-
-Open http://localhost:8080. On GitHub Pages select the main branch and root folder as the source; no build step required.
-
-- **Desktop:** WASD movement, arrows or mouse to turn, space for energy pulse, Shift for dash, E to interact, Esc/P to pause. A click on the game enables mouse look where supported, subsequent clicks emit an energy pulse.
-- **Phone:** left thumb joystick, drag the right half to look, then use dedicated pulse, dash and interact controls. Landscape is recommended.
-- Collect signal cores and activate the next gate. Pick up med and energy resources. Complete three sectors to win.
-- High score and sound preference are stored on the device only.
-
-## Development
-
-```sh
 npm test
 ```
 
-- `game.js`: gameplay, maps, entity logic
-- `render.js`: perspective raycaster and ASCII rendering
-- `main.js`: application lifecycle, inputs, HUD and original synthetic sound effects
-- `index.html`, `style.css`: responsive UI
+GitHub Pages публикуется из `main` / `root`; сборка и зависимости не нужны.
 
-## Русский
+- `game.js` — модель мира, задания, противники, столкновения.
+- `render.js`, модули рендера — графический движок и ASCII-проход.
+- `audio.js` — оригинальные звуковые эффекты и объёмная атмосфера.
+- `main.js` — управление, цикл игры, HUD, настройки.
+- `game.test.js` — тесты прохождения и взаимодействий.
 
-NEON VEIL — оригинальный браузерный ASCII-хоррор с перспективным рендером от первого лица. Восстановите сигнал, соберите ядра и покиньте три заброшенных сектора. Игра рассчитана и на клавиатуру с мышью, и на сенсорный экран. Никаких CDN, регистрации или внешних игровых ресурсов.
+Все уровни, геометрия, код и оформление оригинальные. Проект не связан с другими играми или разработчиками.

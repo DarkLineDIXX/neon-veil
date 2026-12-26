@@ -4,23 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100b1c">
-  <meta name="description" content="NEON VEIL — атмосферный браузерный ASCII-хоррор. Проникните в сектор, верните ядра и доберитесь до выхода.">
-  <title>NEON VEIL • Протокол разлома</title>
-  <link rel="stylesheet" href="./style.css">
+  <meta name="description" content="NEON VEIL — атмосферный браузерный ASCII-хоррор. Пройдите трамвайное депо, насосную и реактор. Узнайте, что случилось за Завесой.">
+  <title>NEON VEIL v0.2 • Протокол разлома</title>
+  <link rel="stylesheet" href="./style.css?v=0.2.0">
 </head>
-<body>
+<body data-state="menu">
   <main id="shell" aria-label="NEON VEIL">
     <canvas id="screen" aria-label="Игровое поле"></canvas>
-    <div class="screen-treatment" aria-hidden="true"></div>
 
     <div id="hud" class="hidden">
       <div class="hud-top">
         <div class="hud-brand"><span class="diamond"></span><span>NEON//VEIL</span></div>
         <div class="hud-sector"><span class="hud-label">Сектор</span><strong id="stage">01</strong></div>
         <div class="hud-score"><span class="hud-label">Очки</span><strong id="score">000</strong></div>
+        <div class="hud-perf" title="Частота кадров"><strong id="fps">—</strong><span class="hud-label">FPS</span></div>
       </div>
-      <div class="mission"><span class="mission-mark" aria-hidden="true">⌁</span><span id="objective">Найдите ядра сектора</span></div>
-      <canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas>
+      <section class="mission" aria-label="Текущее задание">
+        <div class="mission-caption"><span aria-hidden="true">◇</span> ЗАДАНИЕ</div>
+        <div id="objective" aria-live="polite"></div>
+        <div id="questDetails"></div>
+      </section>
+      <figure class="radar-panel"><figcaption>СХЕМА СЕКТОРА</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
       <div id="prompt" role="status"></div>
       <div id="message" role="status" aria-live="polite"></div>
@@ -43,14 +47,15 @@
 
     <section id="overlay" aria-labelledby="overlayTitle">
       <div class="overlay-frame">
-        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–01 · ПРОТОКОЛ РАЗЛОМА</span></div>
+        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–02 · ПРОТОКОЛ РАЗЛОМА</span></div>
         <div class="overlay-grid">
           <div class="overlay-content">
-            <div class="eyebrow"><span>01</span> СИГНАЛ ПЕРЕХВАЧЕН</div>
+            <div class="eyebrow"><span>NV // 02</span> ПРОТОКОЛ РАЗЛОМА</div>
             <h1 id="overlayTitle">NEON VEIL</h1>
-            <p id="overlayText">За Завесой сигнал ещё жив. Соберите ядра, переживите встречу с тенями и найдите выход.</p>
+            <p id="overlayText">За Завесой остался живой сигнал. Пройдите трамвайное депо и насосную, затем вызовите кабину у реактора.</p>
             <div class="overlay-actions">
               <button type="button" id="startButton" class="primary-button">Начать вылазку</button>
+              <button type="button" id="restartButton" class="secondary-button">Начать заново</button>
             </div>
           </div>
           <div class="terminal-art" aria-hidden="true">
@@ -77,6 +82,22 @@
             <div class="terminal-bar"><span>ОБЪЕКТ: ЗАВЕСА</span><span class="blink">● ONLINE</span></div>
           </div>
         </div>
+        <ol class="field-guide" aria-label="Краткий инструктаж">
+          <li><strong>Сверьтесь с радаром</strong><span>Текущая цель указана слева вверху, схема сектора справа.</span></li>
+          <li><strong>Подойдите к объекту</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
+          <li><strong>Следите за зарядом</strong><span>Импульс и рывок тратят энергию. Ячейки восполняют запас.</span></li>
+        </ol>
+        <section class="session-settings" aria-label="Настройки игры">
+          <span class="settings-label">НАСТРОЙКИ</span>
+          <label class="setting"><span>Графика</span><select id="graphicsQuality">
+            <option value="auto">Авто</option>
+            <option value="low" selected>Низкая</option>
+            <option value="medium">Средняя</option>
+            <option value="high">Высокая</option>
+          </select></label>
+          <label class="setting"><span>Звук</span><input id="volume" type="range" min="0" max="100" value="70"></label>
+          <span id="renderMode" class="render-mode"></span>
+        </section>
         <div class="overlay-footer">
           <div class="desktop-hints"><span><kbd>WASD</kbd> ход</span><span><kbd>МЫШЬ / ←→</kbd> обзор</span><span><kbd>SPACE</kbd> импульс</span><span><kbd>SHIFT</kbd> рывок</span><span><kbd>E</kbd> действие</span><span><kbd>ESC</kbd> пауза</span></div>
           <div class="touch-hints"><span>Джойстик слева · обзор свайпом справа</span><span>Телефон удобнее держать горизонтально</span></div>
@@ -91,6 +112,6 @@
     </nav>
     <noscript>Для игры включите JavaScript.</noscript>
   </main>
-  <script type="module" src="./main.js"></script>
+  <script type="module" src="./main.js?v=0.2.0"></script>
 </body>
 </html>

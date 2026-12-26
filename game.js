@@ -1,110 +1,49 @@
-/* NEON VEIL: deterministic simulation, no browser dependencies. */
-export const LEVELS = [
-  {
-    name: 'Релейный зал',
-    briefing: 'Сектор 01. Канал молчит. Восстановите два узла сигнала.',
-    layout: [
-      '###################',
-      '#@.....#....c.....#',
-      '#......#..........#',
-      '#..11..#..111.....#',
-      '#..11..#..1e1..s..#',
-      '#.................#',
-      '#..###....###..####',
-      '#.....s...........#',
-      '####...##.##......#',
-      '#..m...#...#...11.#',
-      '#......#...#...11.#',
-      '#..####....###....#',
-      '#........s........#',
-      '#...11.......###..#',
-      '#....c..##....X...#',
-      '###################',
-    ],
-  },
-  {
-    name: 'Шахта отражений',
-    briefing: 'Сектор 02. Смотритель собирает заряд перед ударом. Уйдите с его линии.',
-    layout: [
-      '######################',
-      '#@...#.....c.........#',
-      '#....#...22....22....#',
-      '#........22..W22...s.#',
-      '####...######....#####',
-      '#...........#........#',
-      '#.222.s.....#..222...#',
-      '#.2e2...##..#..2c2...#',
-      '#.......##...........#',
-      '####..######...##..###',
-      '#.......#.......#....#',
-      '#..22...#..22...#..m.#',
-      '#..22......22s..#....#',
-      '#......######...#....#',
-      '#..s............#....#',
-      '#.####.....###.......#',
-      '#.c........#..W..X...#',
-      '######################',
-    ],
-  },
-  {
-    name: 'Сердце завесы',
-    briefing: 'Сектор 03. Последняя линия связи. Возвращайтесь к шлюзу после настройки.',
-    layout: [
-      '########################',
-      '#@....#.......#........#',
-      '#.....#..33...#...c....#',
-      '#........33.......33...#',
-      '#..####.....#####..3...#',
-      '#...c.#..s..#..........#',
-      '#.....#.....#...W......#',
-      '#..3..####..#..##..##..#',
-      '#..3...s....#..........#',
-      '#..####.....#..33......#',
-      '#....e..##.....33..s...#',
-      '#####...##...######....#',
-      '#..............#......m#',
-      '#...33...W.....#.......#',
-      '#...33....##...#...33..#',
-      '#..c......##.......33..#',
-      '#...###.......###....X.#',
-      '#........s.............#',
-      '########################',
-    ],
-  },
-];
-
-const TAU = Math.PI * 2;
-const cap = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const symbols = {s:'shade', W:'warden', c:'core', m:'med', e:'cell', X:'exit'};
-const SOLID = /[#123]/;
-
-export function loadLevel(index) {
-  const {layout, name, briefing} = LEVELS[index];
-  const entities = [];
-  let spawn;
-  const width = layout[0].length;
-  const map = layout.map((row, y) => {
-    if (row.length !== width) throw new Error(`Неровная карта ${index + 1}, строка ${y + 1}: ${row.length} ≠ ${width}`);
-    return row.replace(/[@sWcmeX]/g, (char, x) => {
-      const pos = {x: x + .5, y: y + .5};
-      if (char === '@') spawn = pos;
-      else {
-        const type = symbols[char];
-        const hp = type === 'warden' ? (index === 2 ? 122 : 96) : 45;
-        entities.push({...pos, type, alive:true, phase:(x * .61 + y * .27) % TAU, hp, maxHp:hp,
-          cooldown:.7 + ((x+y)%5)*.14, alert:0, charge:0, stun:0, flash:0});
-      }
-      return '.';
-    });
-  });
-  return {map, entities, spawn, name, briefing};
+/* NEON VEIL · original micro-campaign. World geometry is baked once, not generated per frame. */
+const TAU = Math.PI*2;
+const cap=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const wrap=a=>((a+Math.PI)%TAU+TAU)%TAU-Math.PI;
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+const solid='#12345D';
+const obj=(type,x,y,label='',id='')=>({type,x:x+.5,y:y+.5,label,id});
+function district(name,briefing,w,h,spawn,shapes,items) {
+  const a=Array.from({length:h},(_,y)=>Array.from({length:w},(_,x)=>x===0||y===0||x===w-1||y===h-1?'#':'.'));
+  for(const [x,y,dx,dy,c] of shapes) for(let j=y;j<y+dy;j++) for(let i=x;i<x+dx;i++) a[j][i]=c;
+  for(const e of items) if(e.type==='door')a[e.y|0][e.x|0]='D';
+  return {name,briefing,layout:a.map(r=>r.join('')),items,spawn:{x:spawn[0]+.5,y:spawn[1]+.5}};
 }
-
+export const LEVELS=[
+  district('Двор последнего трамвая','В эфире один живой голос: «Я под депо». На будке ворот горит ручной привод.',24,15,[2,7],[
+    [1,7,22,1,'='],[1,8,22,1,'='],[3,2,4,2,'1'],[10,2,3,3,'4'],[3,11,4,2,'1'],[9,10,4,2,'4'],
+    [17,1,1,13,'1'],[20,2,2,3,'3'],[20,11,2,2,'3']
+  ],[obj('terminal',13,7,'Пульт грузовых ворот','crank'),obj('door',17,7,'Грузовые ворота'),obj('exit',21,7,'Лифт в насосную'),
+    obj('log',4,5,'Билет диспетчера'),obj('crate',8,6,'Ящик с резервом'),obj('med',14,11,'Аптечка'),obj('shade',15,3),obj('drone',20,8)]),
+  district('Насосная № 6','Рабочий дрон за переборкой. Достаньте плавкий ключ из аварийного шкафа.',22,17,[2,3],[
+    [2,6,17,3,'~'],[8,6,2,3,'='],[15,6,2,3,'='],[1,10,20,1,'2'],[5,2,2,3,'2'],[11,2,2,2,'2'],
+    [3,12,2,2,'4'],[11,12,2,3,'2'],[16,12,1,2,'2']
+  ],[obj('crate',8,3,'Аварийный шкаф','fuse'),obj('generator',17,5,'Насос аварийной откачки','pump'),
+    obj('door',9,10,'Переборка'),obj('loot',8,13,'Ремонтный дрон ИВА','rescue'),obj('exit',18,14,'Технический подъёмник'),
+    obj('log',2,5,'Вахтенный журнал'),obj('warden',14,7),obj('brute',17,13),obj('cell',9,8,'Ячейка')]),
+  district('Реактор рассвета','Крыша открыта ветру. Установите спасённого дрона на маяк, чтобы вызвать кабину.',25,19,[3,9],[
+    [2,8,21,3,'='],[1,3,23,1,'~'],[1,15,23,1,'~'],[5,3,2,1,'='],[18,15,2,1,'='],
+    [7,5,3,2,'5'],[15,5,3,2,'5'],[7,12,3,2,'5'],[15,12,3,2,'5'],[12,7,1,1,'5'],[12,11,1,1,'5'],
+    [21,1,1,17,'3']
+  ],[obj('beacon',12,9,'Крыша: аварийный маяк','beacon'),obj('switch',17,9,'Резервная линия','boost'),obj('door',21,9,'Люк кабины'),
+    obj('exit',23,9,'Эвакуационная кабина'),obj('log',5,6,'Последняя смена'),obj('med',18,11,'Аптечка'),
+    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),obj('boss',18,5),obj('drone',15,14)])
+];
+const enemies={shade:[45,1.65,.64,.56,12,1.45],warden:[92,1.05,4.5,.84,17,2.45],drone:[42,1.65,3.55,.58,9,2.05],brute:[125,.9,1.45,1.15,24,2.75],boss:[185,1.2,4.8,1.28,22,2.25]};
+const actionNames={terminal:'Повернуть привод ворот',generator:'Отремонтировать насос',exit:'Войти в кабину',log:'Прочесть запись',crate:'Открыть ящик',loot:'Забрать дрона',beacon:'Вызвать кабину',switch:'Подключить резерв'};
+export function loadLevel(index){
+  const l=LEVELS[index], entities=l.items.map((o,i)=>{
+    const h=enemies[o.type]?.[0]||1;
+    return {...o,alive:true,active:false,hp:h,maxHp:h,cooldown:1+(i%4)*.23,phase:i*1.37,alert:0,charge:0,stun:0,flash:0,anim:'idle',sense:0};
+  });
+  return {map:l.layout.slice(),entities,spawn:{...l.spawn},name:l.name,briefing:l.briefing};
+}
 export function wall(map, x, y) {
   const c = map[Math.floor(y)]?.[Math.floor(x)];
-  return !c || SOLID.test(c);
+  return !c || solid.indexOf(c)>=0;
 }
 
 export function visible(map, x, y, targetX, targetY) {
@@ -138,7 +77,7 @@ export function flowField(map, x, y) {
   queue[0] = origin; costs[origin] = 0;
   while (read < write) {
     const i = queue[read++], ix = i % w, iy = (i/w)|0;
-    for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    for (const [dx,dy] of dirs) {
       const nx = ix + dx, ny = iy+dy, j = ny*w+nx;
       if (wall(map,nx,ny) || costs[j] !== -1) continue;
       costs[j] = costs[i] + 1;
@@ -163,11 +102,16 @@ export class Game {
     this.stage = stage; this.stageName = name;
     this.map = map; this.entities = entities;
     this.player = {
-      ...spawn, angle:0, hp:carry ? Math.min(100,carry.hp+24) : 100,
+      ...spawn, pitch:0, angle:0, hp:carry ? Math.min(100,carry.hp+24) : 100,
       energy:100, flash:0, hit:0, moving:0, dashing:0,
     };
     this.cores = 0;
-    this.required = entities.filter(e => e.type === 'core').length;
+    this.required = [1,3,2][stage-1];
+    this.mapRevision=(this.mapRevision||0)+1;
+    this.hold=0; this.footDistance=0; this.hasFuse=false; this.rescued=stage>2;
+    this.actors=entities.filter(e=>this.isHostile(e));
+    this.interactives=entities.filter(e=>actionNames[e.type]);
+    this.viewRevision=0;
     this.stageTime = 0; this.pulseCooldown = 0; this.dashCooldown = 0;
     this.dashVector = [0,0]; this.energyDelay = 0;
     this.flowKey = -1; this.flow = null;
@@ -196,52 +140,101 @@ export class Game {
     this.message = text; this.messageUntil = this.time + duration;
   }
   setObjective() {
-    this.objective = this.cores < this.required
-      ? `Восстановите узлы сигнала: ${this.cores}/${this.required}`
-      : this.stage === LEVELS.length ? 'Доберитесь до эвакуационного шлюза' : 'Пройдите через шлюз в следующий сектор';
+    const find=k=>this.entities.find(e=>e.id===k||e.type===k);
+    const cue=this.stage===1 ? [['crank','Откройте ворота пультом у рельсов'],['exit','Пройдите через ворота к лифту']] :
+      this.stage===2 ? [['fuse','Возьмите плавкий ключ из аварийного шкафа'],['pump','Вставьте ключ в насос у мостков'],['rescue','Заберите дрона за переборкой'],['exit','Доставьте дрона к подъёмнику']] :
+      [['beacon','Установите дрона на маяк в центре'],['boost','Дождитесь кабины; резерв справа ускорит подачу'],['exit','Кабина прибыла: войдите в открытый люк']];
+    this.waypoint=find(cue[this.cores][0]);this.objective=cue[this.cores][1];
+  }
+  get questDetails(){
+    const q=this.waypoint,p=this.player;
+    if(!q || !p)return this.stageName;
+    const turn=wrap(Math.atan2(q.y-p.y,q.x-p.x)-p.angle);
+    const arrow=Math.abs(turn)<.60?'↑':Math.abs(turn)>2.55?'↓':turn>0?'→':'←';
+    const eta=this.hold>0?' · кабина: '+Math.ceil(this.hold)+' с':'';
+    return arrow+' '+q.label+' · '+Math.ceil(distance(q,p))+' м'+eta;
   }
   nearest() {
-    return this.entities.reduce((best, e) => {
-      if (!e.alive || !['core','exit'].includes(e.type)) return best;
-      const d = distance(this.player,e);
-      if (d > 1.22 || (best && distance(this.player,best) <= d) ||
-          !visible(this.map,this.player.x,this.player.y,e.x,e.y)) return best;
-      return e;
-    },null);
+    let best=null,low=Infinity;
+    for(const e of this.interactives) {
+      if(!e.alive || (e.active && e.type!=='log')) continue;
+      const dx=e.x-this.player.x,dy=e.y-this.player.y,d=dx*dx+dy*dy;
+      if(d>1.55*1.55 || d>=low || !visible(this.map,this.player.x,this.player.y,e.x,e.y))continue;
+      best=e;low=d;
+    } return best;
+  }
+  updatePrompt(){
+    const e=this.nearest();this.near=e?.type||null;
+    this.prompt=e?(e.id==='fuse'?'Взять плавкий ключ':e.type==='exit'?(this.stage===3?'Войти в эвакуационную кабину':'Войти в подъёмник'):actionNames[e.type]):'';
+  }
+  openGate(){
+    const e=this.entities.find(o=>o.type==='door');
+    if(!e||e.active)return;
+    const x=e.x|0,y=e.y|0,r=this.map[y];
+    this.map[y]=r.slice(0,x)+'.'+r.slice(x+1);
+    e.active=true;e.alive=false;e.openedAt=this.time;this.mapRevision++;this.flowKey=-1;
+    this.emit('door',{x:e.x,y:e.y,open:true});
+  }
+  completeBeat(e,text){
+    this.cores++;this.score+=175; this.setObjective();this.notify(text,4);
+    this.emit('core',{done:this.cores===this.required,x:e.x,y:e.y});
+  }
+  openCrate(e){
+    if(e.active||!e.alive)return false;
+    e.active=true;e.alive=false;
+    if(e.id==='fuse'){
+      this.hasFuse=true;this.completeBeat(e,'Ключ в руках. Насос стоит за каналом, справа от мостков.');
+    }else {
+      this.player.hp=Math.min(100,this.player.hp+22);
+      this.player.energy=Math.min(100,this.player.energy+38);
+      this.score+=40;this.notify('Аварийный запас: +22 здоровья, +38 энергии.');
+    }
+    this.emit('loot',{x:e.x,y:e.y,type:e.type});this.updatePrompt();return true;
   }
   interact() {
-    if (this.status !== 'playing') return false;
-    const e = this.nearest();
-    if (!e) { this.notify('Подойдите к узлу сигнала или шлюзу.',1.5); return false; }
-    if (e.type === 'core') {
-      e.alive = false;
-      this.cores++; this.score += 200;
-      this.player.energy = Math.min(100,this.player.energy+20);
-      this.setObjective();
-      const done = this.cores === this.required;
-      this.notify(done ? 'Сигнал восстановлен. Шлюз открыт.' : `Узел восстановлен · ${this.cores}/${this.required}`);
-      for (const m of this.entities) if (m.alive && this.isHostile(m) && distance(m,e) < 6) m.alert = Math.max(3,m.alert);
-      this.emit('core',{done});
+    if(this.status!=='playing')return false;
+    const e=this.nearest(),p=this.player;
+    if(!e){this.notify(this.objective,1.6);return false;}
+    const d={x:e.x,y:e.y,type:e.type};this.emit('interact',d);
+    if(e.type==='log'){
+      this.notify(['Билет № 73: «Последний рейс вниз. Ворота открываются вручную, пульт у рельсов».','Запись мастера: «Синяя вода под напряжением. До насоса можно дойти по любому мостику».','Эфир: «Резервная линия справа сократит время подачи кабины вдвое».' ][this.stage-1],7);
+      if(!e.active)this.score+=35;e.active=true;this.emit('log',d);return true;
+    }
+    if(e.type==='crate')return this.openCrate(e);
+    if(e.type==='terminal'){
+      e.active=true;this.emit('terminal',d);this.openGate();this.completeBeat(e,'Зубья привода зацепились. Ворота открылись: за ними лифт.');this.updatePrompt();return true;
+    }
+    if(e.type==='generator'){
+      if(!this.hasFuse){this.notify('Пустое гнездо: нужен ключ из аварийного шкафа.');this.emit('blocked',d);return false;}
+      this.hasFuse=false;e.active=true;
+      this.map=this.map.map(r=>r.replace(/~/g,'='));
+      this.openGate();this.emit('generator',d);this.completeBeat(e,'Вода ушла, переборка поднялась. За ней мигает ремонтный дрон.');this.updatePrompt();return true;
+    }
+    if(e.type==='loot'){
+      if(this.cores!==2){this.notify('Сначала откачайте воду.');return false;}
+      e.alive=false;this.rescued=true;this.emit('loot',d);this.completeBeat(e,'ИВА с вами. Несите дрона к подъёмнику.');this.updatePrompt();return true;
+    }
+    if(e.type==='beacon'){
+      e.active=true;this.hold=12;this.emit('beacon',d);this.completeBeat(e,'Маяк ответил! До кабины 12 секунд. Можно подключить резерв.');this.updatePrompt();return true;
+    }
+    if(e.type==='switch'){
+      if(this.cores!==1){this.notify(this.cores===0?'Нет сигнала: сначала включите маяк.':'Кабина уже здесь.');return false;}
+      e.active=true;this.hold=Math.max(.15,this.hold*.45);
+      this.notify('Резерв подключён. Подача кабины ускорена.');this.emit('terminal',d);
+      this.waypoint=this.entities.find(o=>o.type==='door');
+      this.objective='Дождитесь кабины у восточного люка';this.updatePrompt();return true;
+    }
+    if(e.type==='exit'){
+      if(this.cores<this.required){this.notify('Кабина заблокирована. '+this.objective);this.emit('blocked',d);return false;}
+      this.stagesCleared++;this.score+=400;
+      if(this.stage===LEVELS.length){this.status='victory';this.prompt='';this.waypoint=null;this.objective='Эвакуация завершена';
+        this.notify('ИВА включает свет. Где-то внизу снова идёт первый трамвай.',60);this.emit('victory',d);}
+      else {this.setup(this.stage+1,p);this.emit('stage',{stage:this.stage,x:this.player.x,y:this.player.y});}
       return true;
     }
-    if (this.cores < this.required) {
-      this.notify(`Шлюз заперт. Осталось узлов: ${this.required-this.cores}.`,2);
-      this.emit('blocked'); return false;
-    }
-    this.stagesCleared++;
-    this.score += 400;
-    if (this.stage === LEVELS.length) {
-      this.status = 'victory';
-      this.objective = 'Эвакуация завершена';
-      this.notify('Передача принята. Вы выбрались.',60);
-      this.emit('victory');
-    } else {
-      this.setup(this.stage+1,this.player);
-      this.emit('stage',{stage:this.stage});
-    }
-    return true;
+    return false;
   }
-  isHostile(e) { return e.type === 'shade' || e.type === 'warden'; }
+  isHostile(e) { return !!enemies[e.type]; }
   pulse() {
     if (this.status !== 'playing' || this.pulseCooldown > 0) return false;
     const p = this.player;
@@ -253,7 +246,7 @@ export class Game {
     p.energy -= 16; p.flash = .24; this.energyDelay = .34; this.pulseCooldown = .38;
     const shots = [];
     for (const e of this.entities) {
-      if (!e.alive || !this.isHostile(e)) continue;
+      if (!e.alive || (!this.isHostile(e) && e.type!=='crate')) continue;
       const d = distance(p,e), a = wrap(Math.atan2(e.y-p.y,e.x-p.x)-p.angle);
       if (d < 7.6 && Math.abs(a) < .13 + Math.atan2(.27,d) &&
           visible(this.map,p.x,p.y,e.x,e.y)) shots.push({e,d,a});
@@ -261,15 +254,16 @@ export class Game {
     }
     shots.sort((a,b) => a.d-b.d);
     for (const [i,{e,d}] of shots.slice(0,2).entries()) {
+      if(e.type==='crate'){this.openCrate(e);break;}
       e.hp -= (i ? 25 : (d < 4.5 ? 56 : 44));
       e.flash = .24; e.stun = .34; e.charge = 0; e.cooldown = Math.max(e.cooldown,.65);
       if (e.hp <= 0) {
         e.alive = false;
         this.score += e.type === 'warden' ? 380 : 110;
-        this.emit('banish',{type:e.type});
+        this.emit('banish',{type:e.type,x:e.x,y:e.y});
       }
     }
-    this.emit('pulse',{hit:shots.length>0});
+    this.emit('pulse',{hit:shots.length>0,x:p.x,y:p.y});
     return true;
   }
   dash() {
@@ -277,14 +271,14 @@ export class Game {
     const p = this.player;
     p.energy -= 22; this.energyDelay = .4; this.dashCooldown = .92; p.dashing = .18;
     this.dashVector = [Math.cos(p.angle),Math.sin(p.angle)];
-    this.emit('dash'); return true;
+    this.emit('dash',{x:p.x,y:p.y}); return true;
   }
   hurt(amount) {
     const p = this.player;
     if (p.hit > .15 || p.dashing > 0) return;
     p.hp = Math.max(0,p.hp-amount);
     p.hit = .55;
-    this.emit('hit',{amount});
+    this.emit('hit',{amount,x:p.x,y:p.y});
     if (p.hp === 0) {
       this.status = 'dead'; this.objective = 'Связь потеряна';
       this.notify('Оператор не отвечает.',60); this.emit('dead');
@@ -303,7 +297,8 @@ export class Game {
     if (this.energyDelay === 0) p.energy = Math.min(100,p.energy+18*dt);
     const num = n => Number.isFinite(n) ? cap(n,-1,1) : 0;
     const f = num(input.forward), s = num(input.strafe);
-    const speed = 3.2*dt/Math.max(1,Math.hypot(f,s));
+    p.pitch=cap(p.pitch+(Number.isFinite(input.pitch)?input.pitch:0),-.5,.5);
+    const speed = (input.sprint?4.55:3.2)*dt/Math.max(1,Math.hypot(f,s));
     const fromX = p.x, fromY = p.y;
     const look = Number.isFinite(input.look) ? cap(input.look,-1,1) : 0;
     p.angle = wrap(p.angle + num(input.turn)*2.55*dt + look);
@@ -317,6 +312,16 @@ export class Game {
     }
     const movement = Math.hypot(p.x-fromX,p.y-fromY)/(dt*3.2);
     p.moving += (Math.min(1,movement)-p.moving)*Math.min(1,dt*12);
+    this.footDistance+=Math.hypot(p.x-fromX,p.y-fromY);
+    if(this.footDistance>=1.14){
+      this.footDistance%=1.14;this.emit('step',{x:p.x,y:p.y,surface:this.map[p.y|0][p.x|0]});
+    }
+    if(this.stage===2 && this.map[p.y|0][p.x|0]==='~' && Math.floor(this.stageTime*1.4)!==Math.floor((this.stageTime-dt)*1.4)) this.hurt(5);
+    if(this.status!=='playing')return;
+    if(this.hold>0){
+      this.hold=Math.max(0,this.hold-dt);
+      if(!this.hold){const b=this.entities.find(o=>o.type==='beacon');this.openGate();this.completeBeat(b,'Кабина у восточного люка. ИВА ждёт вас внутри.');}
+    }
     const flowKey = Math.floor(p.y)*this.map[0].length + Math.floor(p.x);
     if (this.flowKey !== flowKey) { this.flowKey = flowKey; this.flow = flowField(this.map,p.x,p.y); }
     for (const e of this.entities) {
@@ -324,74 +329,59 @@ export class Game {
       if (this.isHostile(e)) {
         this.updateHostile(e,dt);
         if (this.status !== 'playing') break;
+      } else if(e.type==='hazard') {
+        e.active=this.stageTime%3.5<.85;e.charge=this.stageTime%3.5>2.8?.5:0;
+        if(e.active && distance(p,e)<.77) this.hurt(8);
       } else if ((e.type === 'med' || e.type === 'cell') && distance(p,e) < .54) {
         const stat = e.type === 'med' ? 'hp' : 'energy';
         if (p[stat] >= 99) continue;
         p[stat] = Math.min(100,p[stat]+(stat === 'hp' ? 34 : 55));
         e.alive = false;
-        this.emit('pickup',{type:e.type});
+        this.emit('pickup',{type:e.type,x:e.x,y:e.y});
         this.notify(stat === 'hp' ? 'Ткань стабилизирована. + Здоровье' : 'Ячейка поглощена. + Энергия',1.8);
       }
     }
-    this.near = this.nearest()?.type ?? null;
-    this.prompt = this.near === 'core' ? 'Настроить узел' : this.near === 'exit' ?
-      (this.cores === this.required ? 'Открыть шлюз' : 'Проверить шлюз') : '';
+    this.updatePrompt();
   }
-  updateHostile(e, dt) {
-    const p = this.player;
-    e.cooldown = Math.max(0,e.cooldown-dt); e.stun = Math.max(0,e.stun-dt);
-    e.flash = Math.max(0,e.flash-dt);
-    if (e.stun > 0) return;
-    const range = distance(p,e);
-    const sees = range < 7.6 && visible(this.map,e.x,e.y,p.x,p.y);
-    const warden = e.type === 'warden';
-    e.alert = sees ? 5.5 : Math.max(0,e.alert-dt);
-    if (e.alert <= 0) return;
-    if (warden && e.charge > 0) {
-      e.charge -= dt;
-      if (e.charge <= 0) {
-        e.charge = 0;
-        if (sees && range < 5.15 && Math.hypot(p.x-e.aimX,p.y-e.aimY) < .83) this.hurt(24);
-        e.cooldown = 2.15;
-      }
-      return;
+  updateHostile(e,dt){
+    const p=this.player,profile=enemies[e.type],range=distance(p,e);
+    e.cooldown=Math.max(0,e.cooldown-dt); e.flash=Math.max(0,e.flash-dt);
+    e.stun=Math.max(0,e.stun-dt);
+    if(e.stun>0){e.anim='hurt';return;}
+    e.sense-=dt;
+    if(e.sense<=0){e.sees=range<7.9&&visible(this.map,e.x,e.y,p.x,p.y);e.sense=.12+(e.phase%1)*.04;}
+    const seen=e.sees,old=e.alert;
+    e.alert=seen?4.3:Math.max(0,e.alert-dt);
+    const d={x:e.x,y:e.y,type:e.type};
+    if(!old&&e.alert)this.emit('enemy-alert',d);
+    if(e.charge>0){
+      e.anim='charge';e.charge=Math.max(0,e.charge-dt);
+      if(!e.charge){
+        const melee=e.type==='brute'||e.type==='shade';
+        const radius=e.type==='boss'?1.22:e.type==='drone'?.68:.85;
+        e.anim='attack';e.cooldown=profile[5];
+        this.emit('enemy-attack',d);
+        if(visible(this.map,e.x,e.y,p.x,p.y)&&(melee?range<profile[2]+.45:Math.hypot(p.x-e.aimX,p.y-e.aimY)<radius))this.hurt(profile[4]);
+      } return;
     }
-    if (sees && e.cooldown <= 0) {
-      if (warden && range < 4.8) {
-        e.charge = .72; e.aimX = p.x; e.aimY = p.y;
-        this.notify('Смотритель заряжает поле. В сторону!',.9);
-        this.emit('charge'); return;
-      }
-      if (!warden && range < .78) {
-        this.hurt(17+this.stage*2);
-        e.cooldown = 1.12;
-        return;
-      }
+    if(!e.alert){e.anim='idle';return;}
+    e.anim='alert';
+    if(seen&&e.cooldown<=0&&range<profile[2]){
+      e.charge=profile[3];e.aimX=p.x;e.aimY=p.y;e.anim='charge';this.emit('charge',d);return;
     }
-    const minimum = warden ? 2.65 : .58;
-    if (sees && range < minimum) return;
-    let tx = p.x, ty = p.y;
-    if (!sees) {
-      const w = this.map[0].length, x = Math.floor(e.x), y = Math.floor(e.y);
-      let best = this.flow[y*w+x];
-      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-        const nx = x+dx, ny = y+dy, d = this.flow[ny*w+nx];
-        if (d >= 0 && d < best) { best = d; tx = nx+.5; ty = ny+.5; }
+    let tx=p.x,ty=p.y;
+    if(!seen){
+      const w=this.map[0].length,x=e.x|0,y=e.y|0;let best=this.flow[y*w+x];
+      if(best<=0)return;
+      for(const [dx,dy] of dirs){
+        const nx=x+dx,ny=y+dy,v=this.flow[ny*w+nx];
+        if(v>=0&&v<best){best=v;tx=nx+.5;ty=ny+.5;}
       }
+    } else if(range<profile[2]*.86){
+      if(e.type!=='drone')return;
+      const ang=Math.atan2(p.y-e.y,p.x-e.x)+Math.PI/2;tx=e.x+Math.cos(ang);ty=e.y+Math.sin(ang);
     }
-    const dx = tx-e.x, dy = ty-e.y, length = Math.hypot(dx,dy);
-    if (length < .001) return;
-    const step = Math.min(length,dt*(warden ? 1.18 : 1.57 + this.stage*.13));
-    let nx = dx/length*step, ny = dy/length*step;
-    // Slight separation when creatures converge in a doorway.
-    for (const other of this.entities) {
-      if (other === e || !other.alive || !this.isHostile(other)) continue;
-      const dist = distance(e,other);
-      if (dist > .01 && dist < .65) {
-        nx += (e.x-other.x)/dist*(.65-dist)*dt;
-        ny += (e.y-other.y)/dist*(.65-dist)*dt;
-      }
-    }
-    slide(this.map,e,nx,ny,.19);
+    const dx=tx-e.x,dy=ty-e.y,len=Math.hypot(dx,dy);
+    if(len>.001){const k=Math.min(1,profile[1]*dt/len);slide(this.map,e,k*dx,k*dy,.17);}
   }
 }
