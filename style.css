@@ -405,3 +405,144 @@ body:not([data-state=menu]) #armoryLink{display:none}
 @media(max-height:430px) and (orientation:landscape) {
  .mission { max-width:min(25rem,calc(100% - var(--left) - var(--right) - var(--map-size) - 12px)); }
 }
+
+/* NV–08 / emergency archive. Warm graphite, utilitarian markings, restrained anomaly cyan. */
+:root {
+  --bg:#101315; --panel:#1a1e20; --ink:#e9e6dc; --dim:#a9ada8;
+  --violet:#b9c2bf; --cyan:#9bcac7; --hot:#db8d80; --line:#454c4d;
+  --map-size:122px;
+}
+body{background:var(--bg);color:var(--ink)}
+.hud-top{background:#1a1e20e8;border-color:#555d5c}
+.hud-top>*{border-color:#434a49}
+.hud-top strong{font-weight:750;letter-spacing:.015em}
+.hud-brand{color:#d5d8ce;letter-spacing:.105em}
+.hud-top .diamond{border-color:#c9b27f;background:#9b805544}
+.hud-label{color:#a8ada7;font-size:.62rem}
+.hud-perf strong{color:#bed4d0}
+.mission{background:#1b2021ec;border-color:#454d4e;border-left:2px solid #969f98;max-width:min(29rem,calc(100% - var(--left) - var(--right) - var(--map-size) - 12px))}
+.mission-caption{color:#a8b0ac;letter-spacing:.15em}
+#districtName{color:#adbaa9;font-size:.65rem}
+#objective{color:#edebe0;font-weight:800;line-height:1.28}
+#questDetails{color:#b9bdb3;font-size:.69rem;max-width:43ch}
+#alarmReadout{border-color:#48504d;color:#b0bcb7}
+#alarmReadout[data-alarm=quiet]{color:#adb6b1}
+#alarmReadout i{color:#bbb7a8}
+#alarmReadout[data-alarm=hot]{color:#f1ca87;border-color:#a17b40}
+#alarmReadout[data-alarm=hot] i{color:#f2ad61}
+#alarmReadout[data-alarm=clear]{color:#acd5cc}
+#alarmReadout small{color:#b3b8ad}
+#securityText{color:#e0ba80}
+#environmentReadout{
+  margin-top:.42rem;padding:.42rem .4rem .37rem 0;border-top:1px solid #444d4b;
+  display:flex;align-items:center;gap:.52rem;font-size:.67rem;line-height:1.24;color:#b5c8c4
+}
+#environmentReadout strong{font-weight:800;letter-spacing:.025em;font-size:.66rem}
+#environmentDetail{display:block;margin-top:.18rem;color:#aebcb8;font-size:.59rem}
+#environmentDetail:empty,#environmentReadout[data-environment=quiet]:has(#environmentText:empty){display:none}
+#environmentReadout .env-marker{font-size:1.04rem;color:#9ac7c1}
+#environmentReadout[data-environment=warning]{color:#f3cf92;border-top-color:#9a7641}
+#environmentReadout[data-environment=warning] .env-marker{color:#eebd75}
+#environmentReadout[data-environment=danger]{color:#ffdfb6;border-top-color:#b78049;background:#5c422333;padding-left:.35rem}
+#environmentReadout[data-environment=danger] .env-marker{color:#e39f5c}
+#environmentReadout[data-environment=clear]{color:#b1d9cf}
+.radar-panel{background:#171d20;border-color:#666f6e}
+.radar-panel figcaption{background:#262c2d;color:#c2c8bf;letter-spacing:.095em}
+#crosshair{color:#e0e3db;width:18px;height:18px}
+#crosshair i:nth-child(1){left:8px} #crosshair i:nth-child(2){top:8px} #crosshair i:nth-child(3){left:8px}
+#crosshair i:nth-child(4){top:8px} #crosshair b{top:8px;left:8px}
+#crosshair > *{outline-color:#121718}
+#prompt{color:#ece9df;background:#1b2123ed;border-color:#636b65}
+#prompt::before{background:#ccba91;color:#161c1c}
+#message{background:#22292ae8;border-color:#555e5a;border-left-color:#bdab82;color:#ece8da}
+.utility button{background:#202628e8;color:#c1c8c0;border-color:#515a58}
+.utility button:hover,.utility button[aria-pressed=true]{border-color:#c7b17b;color:#e5c893}
+#toolReadout{background:#1c2223ed;border-left-color:#a8bab5}
+#toolReadout #activeWeapon{color:#bfc7bb}
+#ammoCount{color:#eeeae0}
+#ammoReserve{color:#b3b7af}
+#toolReadout strong{color:#b4ccc6}
+#weaponSlots button{background:#1b2022ed;color:#b9beb5;border-color:#505a58}
+#weaponSlots button[aria-pressed=true]{color:#e4e4d8;background:#303938;border-color:#b8c7bd}
+.meter{background:#1e2424;border-color:#4a5451}
+.meter-hp::after{background:#bc8278}
+.meter-energy::after{background:#88b9b6}
+.meter-hp .meter-pip{color:#d7a295}
+.meter-energy .meter-pip{color:#a5c7c0}
+.play-hints{background:#202624ee;border-color:#47504f;color:#b0b8ae}
+kbd{background:#303836;border-color:#626b64;color:#e0e1d7}
+#threatReadout{color:#b7c7bc;background:#1a1e20e8}
+#threatReadout[data-danger=alert]{color:#f2c985;border-color:#a07b42}
+#threatReadout[data-danger=attack]{color:#ffdfbc;background:#4d2f22;border-color:#b67b56}
+#overlay{background:#101414f8}
+.overlay-frame{background:#202523;border:1px solid #6c736b}
+.overlay-frame::before,.overlay-frame::after{border-color:#b9a16f;width:18px;height:18px}
+.overlay-meta{border-color:#555e58;background:#1b211f;color:#b5b9aa;font-size:.63rem}
+.overlay-meta span:first-child{color:#d7c5a0}
+.overlay-meta i{background:#d6b67b}
+.overlay-grid{min-height:276px}
+.overlay-content{padding:clamp(.95rem,3.4vw,2.15rem)}
+.eyebrow{color:#aab6ac;letter-spacing:.13em}
+.eyebrow span{color:#c5b28a}
+#overlayTitle{font-family:system-ui,'Segoe UI',sans-serif;font-weight:900;font-size:clamp(2.65rem,6.7vw,5.5rem);letter-spacing:-.06em;color:#ece9dd}
+.chapter-title{color:#c5b489;font-weight:850;letter-spacing:.29em;font-size:clamp(.75rem,1.6vw,1rem);padding:.16rem 0 .45rem}
+.chapter-title span{color:#9ca7a0;font-weight:500;font-size:.72rem;letter-spacing:.09em}
+body:not([data-state=menu]) .chapter-title{display:none}
+#overlayText{color:#c4c6bc;max-width:49ch;font-size:.88rem;line-height:1.55}
+.primary-button{background:#ddc798;border-color:#ddc798;color:#1b201e}
+.primary-button:hover{background:#efdfbc}
+.secondary-button{background:#2b3430;border-color:#626b62;color:#dce0d6}
+.secondary-button:hover{border-color:#c4b692}
+.terminal-art{background:#1e2725;border-color:#525c56}
+.rift-grid{background-image:linear-gradient(#b0c4b315 1px,transparent 1px),linear-gradient(90deg,#b0c4b315 1px,transparent 1px);background-size:23px 23px;opacity:.88}
+.transit-diagram{width:min(85%,270px);height:auto;max-height:90%;aspect-ratio:auto;opacity:.95!important}
+.terminal-coord,.terminal-bar{font-size:.55rem;letter-spacing:.09em;color:#abb5ab}
+.blink{color:#a6d0c4}
+.field-guide{background:#1b211f}
+.field-guide li{color:#aeb7ad;border-color:#555e56}
+.field-guide li::before{color:#c7b28b;font-weight:700}
+.field-guide strong{color:#dce1d4}
+.session-settings{border-color:#555e56;background:#242b26}
+.settings-label{color:#c7b28b}
+.setting select{background:#29302c;border-color:#616b61}
+.setting input[type=range]{accent-color:#b9c8b5}
+.overlay-footer{background:#1c2220;border-color:#555e56}
+.desktop-hints,.touch-hints,.render-mode{color:#aeb8ad}
+#assetStatus{color:#b5b9ad}
+#movePad{background:#182123d9;border-color:#8c9d94}
+#movePad::before{border-color:#9eafa080}
+#moveKnob{background:#4f665d9d;border-color:#9dad9e}
+.pad-tick{background:#b0bdaab8}
+.touch-action{color:#e0e5d9;background:#26332fe8;border-color:#80998b}
+.touch-primary{color:#d7e8db;background:#324943e8;border-color:#bed1bd}
+body[data-state=dead] .terminal-art{background:#34251f}
+body[data-state=victory] .terminal-art{background:#263c36}
+@media(max-width:680px){
+  :root{--map-size:74px}
+  .mission{max-width:calc(100% - var(--left) - var(--right) - var(--map-size) - 8px)}
+  .mission-caption{font-size:.55rem}
+  #objective{font-size:.74rem}
+  #questDetails{font-size:.64rem}
+  #districtName{font-size:.57rem}
+  #environmentReadout{margin-top:.28rem;padding-top:.26rem}
+  #environmentReadout strong{font-size:.62rem}
+  #environmentDetail{font-size:.54rem}
+  .chapter-title{padding-bottom:.18rem}
+  .overlay-grid{min-height:0}
+  .terminal-art{min-height:136px}
+  .transit-diagram{max-height:120px}
+  #overlayText{font-size:.8rem}
+  .radar-panel figcaption{font-size:.46rem;letter-spacing:.01em}
+}
+@media(max-height:530px) and (orientation:landscape){
+  :root{--map-size:75px}
+  .overlay-grid{min-height:0}
+  .overlay-content{padding:.55rem .85rem}
+  #overlayTitle{font-size:clamp(2.15rem,5.8vw,3.8rem)}
+  .chapter-title{font-size:.7rem;padding:0}
+  #overlayText{font-size:.76rem;line-height:1.35}
+  .terminal-art{min-height:0}
+  .transit-diagram{max-height:100px}
+  .mission{max-width:min(25rem,calc(100% - var(--left) - var(--right) - var(--map-size) - 8px))}
+  #environmentReadout{margin-top:.3rem;padding-top:.27rem}
+}

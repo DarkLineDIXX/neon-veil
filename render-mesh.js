@@ -2,9 +2,9 @@
    No assets or dependencies. Static scene uploaded only when the tilemap changes. */
 const T=Math.PI*2, sin=Math.sin, cos=Math.cos;
 export const palettes=[
-  {wall:[.25,.35,.40], trim:[.085,.14,.19], str:[.49,.53,.55], lamp:[.28,1.12,1.09], sign:[1.28,.55,.21], fog:[.056,.115,.156], sky:[.021,.038,.079]},
-  {wall:[.40,.30,.235], trim:[.15,.12,.14], str:[.62,.51,.40], lamp:[1.33,.67,.22], sign:[.43,1.23,.81], fog:[.135,.092,.081], sky:[.038,.035,.055]},
-  {wall:[.34,.32,.42], trim:[.10,.10,.17], str:[.59,.57,.66], lamp:[.88,.36,1.24], sign:[.28,1.22,1.17], fog:[.15,.095,.171], sky:[.050,.036,.096]}
+ {wall:[.40,.38,.344],trim:[.14,.13,.118],str:[.53,.50,.46],lamp:[1.18,.70,.31],sign:[.22,.87,.82],fog:[.063,.072,.079],sky:[.029,.04,.058]},
+ {wall:[.36,.385,.357],trim:[.12,.153,.146],str:[.47,.53,.48],lamp:[1.12,.71,.34],sign:[.20,.94,.91],fog:[.069,.086,.082],sky:[.032,.047,.056]},
+ {wall:[.37,.341,.310],trim:[.16,.14,.127],str:[.53,.50,.45],lamp:[1.13,.60,.23],sign:[.19,1.03,.93],fog:[.103,.108,.112],sky:[.045,.057,.074]}
 ];
 export const palette=s=>palettes[(Math.max(1,s||1)-1)%palettes.length];
 const col=(v,k)=>[v[0]*k,v[1]*k,v[2]*k];
@@ -17,13 +17,13 @@ export class Mesh{
   identity(){this.set(0,0,0,0,1);return this;}
   set(x,y,z,a=0,s=1){this.x=x;this.y=y;this.z=z;this.ca=cos(a)*s;this.sa=sin(a)*s;this.s=s;return this;}
   reset(){this.n=0;return this.identity();}
-  point(p,c,light,m){if(this.n+7>this.v.length){const v=new Float32Array(this.v.length*2);v.set(this.v);this.v=v;}
+  point(p,c,light,m,nx,ny,nz){if(this.n+10>this.v.length){const v=new Float32Array(this.v.length*2);v.set(this.v);this.v=v;}
     let i=this.n;const v=this.v, x=p[0], y=p[1],z=p[2];v[i++]=this.x+x*this.ca-z*this.sa;v[i++]=this.y+y*this.s;v[i++]=this.z+x*this.sa+z*this.ca;
-    v[i++]=c[0]*light;v[i++]=c[1]*light;v[i++]=c[2]*light;v[i++]=m;this.n=i;}
+    v[i++]=c[0]*light;v[i++]=c[1]*light;v[i++]=c[2]*light;v[i++]=m;v[i++]=nx;v[i++]=ny;v[i++]=nz;this.n=i;}
   face(a,b,c,d,color,m=0){const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
     const normal=unit(cross(ab,ac)), nx=(normal[0]*this.ca-normal[2]*this.sa)/this.s,nz=(normal[0]*this.sa+normal[2]*this.ca)/this.s;
-    const lit=m===3?1:.76+.24*normal[1]-.16*nx+.15*nz;this.point(a,color,lit,m);this.point(b,color,lit,m);this.point(c,color,lit,m);
-    if(d){this.point(a,color,lit,m);this.point(c,color,lit,m);this.point(d,color,lit,m);}}
+    const lit=m===3?1:.90+.11*normal[1]-.07*nx+.05*nz;this.point(a,color,lit,m,nx,normal[1],nz);this.point(b,color,lit,m,nx,normal[1],nz);this.point(c,color,lit,m,nx,normal[1],nz);
+    if(d){this.point(a,color,lit,m,nx,normal[1],nz);this.point(c,color,lit,m,nx,normal[1],nz);this.point(d,color,lit,m,nx,normal[1],nz);}}
   box(x,y,z,w,h,l,c,m=0){
     const a=x-w/2,b=x+w/2,d=z-l/2,e=z+l/2,f=y+h/2,g=y-h/2;
     const p=[a,g,d],q=[b,g,d],r=[b,g,e],s=[a,g,e],u=[a,f,d],v=[b,f,d],i=[b,f,e],j=[a,f,e];
@@ -48,9 +48,9 @@ export class Mesh{
 const isWall=c=>!!c && '#12345D'.includes(c);
 export function world(map,stage){
  const g=new Mesh(65536),p=palette(stage),H=map.length,W=map[0].length;
- const floors=col(p.str,.53), shaft=col(p.trim,.85);
+ const floors=col(p.str,.72), shaft=col(p.trim,.85), overhead=[];
  for(let z=0;z<H;z++)for(let x=0;x<W;x++){const ch=map[z][x],v=hash(x,z),solid=isWall(ch);
-  if(!solid){const tile=ch==='~'?[.071,.22,.22]:ch==='='?(stage===1?[.26,.252,.244]:stage===3?[.38,.345,.33]:[.30,.27,.23]):col(floors,.73+.34*v);
+  if(!solid){const tile=ch==='~'?[.072,.22,.19]:ch==='='?(stage===1?[.31,.285,.245]:stage===3?[.36,.34,.30]:[.35,.34,.30]):col(floors,.73+.34*v);
     g.face([x,0,z],[x,0,z+1],[x+1,0,z+1],[x+1,0,z],tile,ch==='~'?5:ch==='='&&stage===3?6:1);
     if(ch==='='&&stage===1){for(let k=0;k<2;k++){g.box(x+.25+k*.5,.016,z+.5,.075,.026,.86,shaft);g.box(x+.25+k*.5,.036,z+.5,.024,.015,.87,p.str,7);}for(const k of [.17,.83])g.box(x+.50,.040,z+k,1.01,.034,.042,p.str);}
     else if(ch==='='){for(let j=0;j<4;j++){const k=j*.25;g.face([x+k,.006,z],[x+k,.006,z+1],[x+k+.035,.006,z+1],[x+k+.035,.006,z],shaft);}}
@@ -78,7 +78,7 @@ export function world(map,stage){
    if(stage===1&&ch==='4'){
     // The two grounded tram cars use existing collision boxes: punched window bands,
     // enameled side skirts and recessed wheels rather than extra invisible barriers.
-    const paint=[.48,.205,.125];g.box(0,.39,-.011,.999,.47,.026,paint,2);
+    const paint=[.30,.22,.145];g.box(0,.39,-.011,.999,.47,.026,paint,2);
     g.box(0,.205,-.04,.96,.055,.034,p.trim,7);g.box(0,.265,-.04,.965,.022,.034,col(p.str,.68),7);
     g.box(0,.92,-.015,.99,.07,.035,col(p.str,.96));g.box(0,.51,-.033,1,.034,.037,p.sign,3);
     for(let j=0;j<2;j++){g.box(-.24+j*.49,.733,-.028,.403,.28,.038,black);
@@ -94,7 +94,10 @@ export function world(map,stage){
     for(const side of [-1,1]){g.box(side*.26,.68,-.012,.46,1.33,.026,col(p.str,.8),2);g.box(side*.43,.78,-.039,.038,.95,.034,gold,3);}
     g.box(0,1.39,-.064,.95,.09,.11,shaft);g.box(0,1.40,-.127,.32,.031,.015,red,3);continue;}
    g.box(0,.10,-.025,1,.20,.05,shaft);g.box(-.45,height*.50,-.026,.055,height,.052,col(p.str,.83));
-   if(v>.32){g.box(0,height*.82,-.036,1,.085,.072,col(p.trim,.82));g.box(0,height*.82+.01,-.076,v>.68?.71:.22,.037,.012,v>.68?p.lamp:p.sign,3);}
+   if(v>.52){g.bevel(0,height*.82,-.042,.69,.105,.085,col(p.trim,.82),7,.015);
+   g.box(0,height*.82+.01,-.092,v>.75?.46:.16,.045,.012,v>.82?p.sign:p.lamp,3);
+   for(const k of [-1,1])g.box(k*.27,height*.82,-.101,.035,.072,.019,p.str,7);
+  }
    const motif=(x*7+z*11+k*3+stage)%8;
    if(motif===0||motif===3){
     g.bevel(.08,.64,-.034,.65,.49,.084,shaft,7,.018);g.box(.08,.64,-.078,.58,.409,.018,black,0);
@@ -140,7 +143,7 @@ export function world(map,stage){
    g.bar([xx-.10,1.97,zz-.31],[xx-.10,1.97,zz+.31],.030,gold);
   }
   // Overhead traction wires and ceramic isolators aligned along the original route.
-  for(let x=2;x<W-2;x+=4){for(const zz of [7.26,8.75]){
+  for(let x=2;x<W-2;x+=4){for(const zz of [8.50,10.50]){
     g.bar([x,2.47,zz],[x+2,2.40,zz],.016,p.str);g.bar([x+2,2.40,zz],[x+4,2.47,zz],.016,p.str);}}
  }else if(stage===2){
   for(let z=1;z<H-1;z++)for(let x=1;x<W-1;x++){
@@ -187,6 +190,62 @@ export function world(map,stage){
    for(const zz of [2.4,H-2.4]){
     g.bar([1,3.05,zz],[W-1,3.05,zz],.038,p.str);g.bar([1,3.21,zz],[W-1,3.21,zz],.025,p.trim);
     for(let x=1;x<W-2;x+=3){g.bar([x,3.05,zz],[x+.75,3.21,zz],.021,p.str);g.box(x,3.25,zz,.05,.06,.05,p.sign,3);}
+   }
+ }
+ // A pair of soft crossed fog-light fans under occasional practicals. These
+ // translucent surfaces are separated from opaque static sectors by the renderer.
+ function practical(x,y,z,w=1.25){
+   overhead.push([x,z]);
+   const c=[.88,.59,.30],a=w*.5;
+   g.face([x-.075,y,z],[x+.075,y,z],[x+a,.15,z],[x-a,.15,z],c,11);
+   g.face([x,y,z-.075],[x,y,z+.075],[x,.15,z+a],[x,.15,z-a],c,11);
+ }
+ // Shelter: tunnel architecture, deep overhead canopy and broken practical lamps.
+ // Nothing added inside the walking volume: supports align existing shell or sit above 2m.
+ if(stage===1){
+   const zc=Math.floor(H*.5)+.5;
+   for(let x=1;x<W-1;x+=4){
+      // Octagonal vault ribs, visually continuous, original design.
+      const A=[[x,2.33,zc-4.2],[x,3.08,zc-2.9],[x,3.50,zc-1.2],[x,3.50,zc+1.2],[x,3.08,zc+2.9],[x,2.33,zc+4.2]];
+      for(let k=0;k<A.length-1;k++){g.bar(A[k],A[k+1],.085,p.trim,7,.085,4);g.bar([A[k][0]+.075,A[k][1]-.035,A[k][2]], [A[k+1][0]+.075,A[k+1][1]-.035,A[k+1][2]],.024,p.str,7,.024,4);}
+      if(x+4<W-1){for(const side of [-1,1]){
+       const zz=zc+side*2.1;g.box(x+2,3.25,zz,3.89,.10,2.1,p.wall,2);
+       g.box(x+2,3.12,zc+side*.95,3.8,.105,.12,p.trim,7);
+      }}
+      g.bevel(x,3.26,zc,.40,.16,.82,p.trim,7,.026);
+      if(x%3!==1){g.box(x,3.164,zc,.30,.032,.65,p.lamp,3);practical(x,3.13,zc,2.2);}
+      else g.box(x,3.164,zc,.25,.027,.49,p.str,8);
+   }
+   for(const side of [-1,1])for(let j=0;j<2;j++){
+      const zz=zc+side*(3.7+j*.22),yy=2.53+j*.23;
+      g.bar([1,yy,zz],[W-1,yy,zz],j?.067:.12,p.trim,7,j?.067:.12,9);
+      for(let x=2;x<W-1;x+=4)g.bar([x-.045,yy,zz],[x+.045,yy,zz],j?.09:.15,p.str,7,j?.09:.15,8);
+   }
+ }else if(stage===2){
+   const y=2.9;
+   for(let x=2;x<W-1;x+=4){
+      g.box(x,y,8.5,.14,.19,8.5,p.trim,7);
+      const zz=6.4+((x%3)*.35);
+      g.bevel(x,y-.19,zz,.53,.17,.42,p.trim,7,.03);g.box(x,y-.282,zz,.41,.031,.31,p.lamp,3);if(x%3!==0)practical(x,y-.30,zz,1.9);
+   }
+   for(const z of [5.65,11.0]){
+      for(let j=0;j<3;j++){
+       const yy=2.58+j*.22;g.bar([1,yy,z],[W-1,yy,z],j===1?.13:.075,p.str,7,j===1?.13:.075,8);
+       for(let x=3;x<W-1;x+=5)g.bar([x-.06,yy,z],[x+.06,yy,z],j===1?.17:.10,p.trim,7,j===1?.17:.10,8);
+      }
+   }
+   // Containment bridge: overhead support lattice across the actual blue pool.
+   for(const z of [6.4,10.6]){
+     g.bar([9,3.2,z],[20.5,3.2,z],.058,p.trim,7);g.bar([9,3.46,z],[20.5,3.46,z],.032,p.str,7);
+     for(let x=9;x<20;x+=2)g.bar([x,3.2,z],[x+.91,3.46,z],.022,p.str,7);
+   }
+ }else if(stage===3){
+   // Rooftop maintenance cable runs, distant exhausted stack silhouettes and old light rails.
+   for(const z of [5.2,H-5.2]){
+    g.bar([1,2.55,z],[W-1,2.55,z],.052,p.trim,7,.052,6);
+    for(let x=2;x<W-1;x+=5){
+      g.bevel(x,2.44,z,.38,.13,.19,p.trim,7,.018);g.box(x,2.36,z,.28,.028,.12,p.lamp,3);if(x%2===0)practical(x,2.32,z,1.55);
+    }
    }
  }
  // Larger architectural accents: silhouette stair-stepped roofs, supports, safety bands.
@@ -270,9 +329,15 @@ export function world(map,stage){
     field[k]+=color[0]*power;field[k+1]+=color[1]*power;field[k+2]+=color[2]*power;
    }
  }
+ for(const [lx,lz] of overhead){
+   for(let z=Math.max(0,Math.floor(lz-2));z<=Math.min(H-1,Math.ceil(lz+2));z++)for(let x=Math.max(0,Math.floor(lx-2));x<=Math.min(W-1,Math.ceil(lx+2));x++){
+    if(isWall(map[z][x]))continue;const d=(x+.5-lx)**2+(z+.5-lz)**2,k=((z+2)*gw+x+2)*3;
+    const gain=.22/(1+d*.85);field[k]+=p.lamp[0]*gain;field[k+1]+=p.lamp[1]*gain;field[k+2]+=p.lamp[2]*gain;
+   }
+ }
  const sample=(x,z,c)=>field[((Math.max(0,Math.min(gh-1,z+2)))*gw+Math.max(0,Math.min(gw-1,x+2)))*3+c]||0;
- for(let i=0;i<g.n;i+=7){
-   if(g.v[i+6]===3)continue;
+ for(let i=0;i<g.n;i+=10){
+   if(g.v[i+6]===3||g.v[i+6]>10.5)continue;
    const x=g.v[i]-.5,y=g.v[i+1],z=g.v[i+2]-.5,ix=Math.floor(x),iz=Math.floor(z),ax=x-ix,az=z-iz;
    const mx=Math.floor(g.v[i]),mz=Math.floor(g.v[i+2]),dx=g.v[i]-mx,dz=g.v[i+2]-mz;
    let oc=0;
@@ -282,7 +347,7 @@ export function world(map,stage){
      if(isWall(map[mz-1]?.[mx]))oc=Math.max(oc,1-dz);
      if(isWall(map[mz+1]?.[mx]))oc=Math.max(oc,dz);
    }
-   const lower=(.74+.26*Math.min(1,Math.max(0,y*1.55)))*(1-oc*.18),strength=1/(1+Math.max(0,y-.6)*.5);
+   const lower=(.80+.20*Math.min(1,Math.max(0,y*1.55)))*(1-oc*.22),strength=1/(1+Math.max(0,y-.6)*.5);
    for(let c=0;c<3;c++){
     const pool=(sample(ix,iz,c)*(1-ax)+sample(ix+1,iz,c)*ax)*(1-az)+(sample(ix,iz+1,c)*(1-ax)+sample(ix+1,iz+1,c)*ax)*az;
     g.v[i+3+c]=g.v[i+3+c]*lower+Math.min(.27,pool)*strength;
@@ -423,6 +488,11 @@ export function model(type,pose=0,mode=0,stage=1,anim='walk'){
    g.face([cos(a)*.62,.011,sin(a)*.45],[cos(b)*.62,.011,sin(b)*.45],[cos(b)*1.22,.011,sin(b)*.90],[cos(a)*1.22,.011,sin(a)*.9],[.05,.07,.08],10);}
   if(alarm){for(let j=0;j<12;j++){const a=j*T/12+step*.18,b=a+T/24, r=drop?.88:.70;
      g.bar([cos(a)*r,.028,sin(a)*r],[cos(b)*r,.028,sin(b)*r],drop?.022:.010,c,3);}}
+ }else if(kind==='anomalyFX'){
+  // Unstable spatial rift: luminous arcs, suspended flecks, dark interior.
+  for(let j=0;j<12;j++){const a=j*T/12+step*.25,b=a+T/20,rad=.32+.05*sin(a*3+step);
+   g.bar([cos(a)*rad,.68+sin(a)*rad,0],[cos(b)*rad,.68+sin(b)*rad,.045*sin(a*2)],.019,p.sign,3,.012);}
+  for(let j=0;j<5;j++){const a=j*T/5+step;g.crystal(cos(a)*.19,.68+sin(a)*.20,sin(a*2)*.14,.023,.060,.024,p.sign,3,a,4);}
  }else if(kind==='warningFX'){
   // Visual warning only, matching the simulation's already-defined burst footprint.
   const radius=.81;

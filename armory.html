@@ -1,27 +1,27 @@
 <!doctype html><html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEON VEIL V7 • Осмотр снаряжения</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEON VEIL V8 • Осмотр снаряжения</title>
 <style>
-:root{color-scheme:dark;font-family:ui-monospace,Consolas,monospace;color:#e8def9;background:#0b0a12}
+:root{color-scheme:dark;font-family:ui-monospace,Consolas,monospace;color:#e3dfd4;background:#101211}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px}
-main{width:min(1024px,100%);border:1px solid #59476b;background:#15101f}header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid #59476b;font-size:12px;letter-spacing:.1em}
-a{color:#9cf9e4;text-decoration:none}h1{font:900 clamp(28px,6vw,55px)/1 system-ui,sans-serif;margin:0;letter-spacing:-.08em}p{margin:.5rem 0 0;font-size:13px;color:#c0afd5}section{position:relative;padding:18px}
-#stage{position:relative;overflow:hidden;height:clamp(320px,52vw,535px);margin-top:14px;border:1px solid #4b3e60;background:radial-gradient(ellipse at 40% 20%,#272040,#080a16 75%);}
-#stage:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8px,#9182c216 8px 9px),repeating-linear-gradient(0deg,transparent 0 7px,#9182c216 7px 8px);mask-image:linear-gradient(#000,transparent 92%);pointer-events:none}
-#model{position:absolute;bottom:0;right:0;width:100%;height:100%}#label{position:absolute;top:12px;left:12px;font-size:12px;color:#a2f1df}.controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
-button{font:inherit;font-size:12px;font-weight:bold;border:1px solid #5b4b71;background:#201829;color:#e8def9;padding:10px 12px;cursor:pointer}button[aria-pressed=true],button:hover{border-color:#83efd8;color:#a6ffeb;background:#243e40}
-small{color:#a99bbf;display:block;margin-top:12px;font-size:11px}
+main{width:min(1024px,100%);border:1px solid #59615b;background:#202421}header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid #59615b;font-size:12px;letter-spacing:.1em}
+a{color:#b6c8b8;text-decoration:none}h1{font:900 clamp(28px,6vw,55px)/1 system-ui,sans-serif;margin:0;letter-spacing:-.08em}p{margin:.5rem 0 0;font-size:13px;color:#a7afa7}section{position:relative;padding:18px}
+#stage{position:relative;overflow:hidden;height:clamp(320px,52vw,535px);margin-top:14px;border:1px solid #48524e;background:radial-gradient(ellipse at 40% 20%,#30352e,#0e1111 75%);}
+#stage:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8px,#93a39a15 8px 9px),repeating-linear-gradient(0deg,transparent 0 7px,#93a39a15 7px 8px);mask-image:linear-gradient(#000,transparent 92%);pointer-events:none}
+#model{position:absolute;bottom:0;right:0;width:100%;height:100%}#label{position:absolute;top:12px;left:12px;font-size:12px;color:#c7d4cc}.controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+button{font:inherit;font-size:12px;font-weight:bold;border:1px solid #59635c;background:#262b28;color:#e3dfd4;padding:10px 12px;cursor:pointer}button[aria-pressed=true],button:hover{border-color:#9ac3ad;color:#cce6d6;background:#333e38}
+small{color:#969e93;display:block;margin-top:12px;font-size:11px}
 </style></head>
-<body><main><header><span>DARKLINE // NEON VEIL · NV–07</span><a href="./play-v07.html">← В игру</a></header><section>
+<body><main><header><span>DARKLINE // NEON VEIL · NV–08</span><a href="./play-v08.html">← В игру</a></header><section>
 <h1>Осмотр снаряжения</h1><p>Визуальные позы, текстуры рук и анимации. Два игровых предмета доступны для просмотра. Клавиши 1, 2 или Q.</p>
 <div id="stage"><canvas id="model" aria-label="Игровая модель"></canvas><span id="label">VEIL-9</span></div>
 <div class="controls"><button data-weapon="pistol" aria-pressed="true" aria-label="VEIL-9">VEIL-9</button><button data-weapon="carbine" aria-pressed="false" aria-label="ARC-4">ARC-4</button><button id="gesture">Перезарядка</button><button id="walk" aria-pressed="false">Бег</button><button id="flash">Эффект выстрела</button></div>
 <small id="status">Загружаю кадры…</small></section></main>
 <script type="module">
-import {Viewmodel} from './viewmodel.js?v=0.7.0';
+import {Viewmodel} from './viewmodel.js?v=0.8.0';
 const canvas=document.getElementById('model'),model=new Viewmodel(canvas);
 const names={pistol:'VEIL-9',carbine:'ARC-4'};
 const player={angle:0,moving:0,stride:0,strafe:0,sprinting:false,tool:{state:'idle',progress:1}};
-const game={status:'playing',weaponId:'pistol',player,stage:1};let run=false,startReload=0,last=0;
+const game={environment:{power:1,blackout:false,anomalyPhase:'idle'},status:'playing',weaponId:'pistol',player,stage:1};let run=false,startReload=0,last=0;
 document.querySelectorAll('[data-weapon]').forEach(el=>el.addEventListener('click',()=>{
  game.weaponId=el.dataset.weapon;model.event('weapon-switch',{weaponId:game.weaponId});startReload=0;player.tool.state='idle';document.getElementById('label').textContent=names[game.weaponId];
  document.querySelectorAll('[data-weapon]').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));

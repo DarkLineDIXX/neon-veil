@@ -21,12 +21,12 @@ test('maps closed; landmark and safe route to all objectives after gates rise',(
 
 test('frontier gates, key, pump, floor and rescued drone visibly change once',()=>{
  const g=play(),events=[];g.onEvent=n=>events.push(n);const rev=g.mapRevision;
- at(g,'crank'); assert.ok(g.interact()); assert.equal(g.cores,1); assert.ok(!g.map.some(r=>r.includes('D')));assert.ok(g.mapRevision>rev);
+ at(g,'crank');assert.equal(g.interact(),false);at(g,'shelter-power');assert.ok(g.interact());at(g,'crank'); assert.ok(g.interact()); assert.equal(g.cores,2); assert.ok(!g.map.some(r=>r.includes('D')));assert.ok(g.mapRevision>rev);
  assert.equal(g.interact(),false); at(g,'exit');assert.ok(g.interact());assert.equal(g.stage,2);
  at(g,'pump');assert.equal(g.interact(),false);assert.ok(g.map.some(r=>r.includes('~')));
  at(g,'fuse');assert.ok(g.interact());assert.ok(g.hasFuse);at(g,'pump');assert.ok(g.interact());
  assert.ok(!g.map.some(r=>/[~D]/.test(r)));assert.equal(g.cores,2);at(g,'rescue');assert.ok(g.interact());assert.ok(g.rescued);
- assert.equal(events.filter(n=>n==='door').length,2);assert.equal(events.filter(n=>n==='core').length,4);
+ assert.equal(events.filter(n=>n==='door').length,2);assert.equal(events.filter(n=>n==='core').length,5);
 });
 
 test('pause/restart, steps, bounded pitch, sprint, pickups and collision',()=>{
@@ -43,7 +43,7 @@ test('logs reusable without score farming; crates break on focused pulse; closed
  const g=play();at(g,'log');assert.ok(g.interact());const score=g.score;assert.ok(g.interact());assert.equal(g.score,score);
  const c=g.entities.find(e=>e.type==='crate');g.player.x=c.x-2;g.player.y=c.y;g.player.angle=0;
  assert.ok(g.pulse());assert.equal(c.alive,false);assert.equal(g.pulse(),false);
- assert.ok(!visible(g.map,16.4,7.5,18.2,7.5));at(g,'crank');g.interact();assert.ok(visible(g.map,16.4,7.5,18.2,7.5));
+ assert.ok(!visible(g.map,21.4,9.5,23.2,9.5));at(g,'shelter-power');assert.ok(g.interact());at(g,'crank');g.interact();assert.ok(visible(g.map,21.4,9.5,23.2,9.5));
 });
 
 test('watcher windup warns, evasion avoids damage; exposed operator takes damage',()=>{
@@ -59,8 +59,8 @@ test('watcher windup warns, evasion avoids damage; exposed operator takes damage
 
 test('cannot evacuate early, reserve actually shortens arrival and works only once',()=>{
  const g=play();g.setup(3);g.carrier.alive=false;for(const e of g.actors)e.alive=false;at(g,'exit');assert.equal(g.interact(),false);at(g,'boost');assert.equal(g.interact(),false);
- at(g,'beacon');assert.ok(g.interact());const old=g.hold;at(g,'boost');assert.ok(g.interact());assert.ok(g.hold<old/2);assert.equal(g.interact(),false);
- advance(g,345);assert.equal(g.cores,2);assert.ok(!g.map.some(r=>r.includes('D')));at(g,'exit');assert.ok(g.interact());assert.equal(g.status,'victory');
+ at(g,'beacon');assert.equal(g.interact(),false);at(g,'traction');assert.ok(g.interact());at(g,'beacon');assert.ok(g.interact());const old=g.hold;at(g,'boost');assert.ok(g.interact());assert.ok(g.hold<old/2);assert.equal(g.interact(),false);
+ advance(g,435);assert.equal(g.cores,3);assert.ok(!g.map.some(r=>r.includes('D')));at(g,'exit');assert.ok(g.interact());assert.equal(g.status,'victory');
 });
 
 // Bot uses ONLY movement, aim, pulse and interaction after spawn. Active enemies, hazards and energy limits stay enabled.
@@ -69,7 +69,7 @@ function run(useBoost,step=1/60){
  let frame=0,route=null,key='',previousStage=1;
  for(;frame<180/step&&g.status==='playing';frame++){
    const p=g.player,w=g.map[0].length;
-   const waiting=g.stage===3&&g.cores===1&&(!useBoost||g.entities.find(e=>e.id==='boost').active);
+   const waiting=g.stage===3&&g.cores===2&&(!useBoost||g.entities.find(e=>e.id==='boost').active);
    let target=waiting?null:g.waypoint;
    if(target?.type==='exit'&&g.security){
      target=g.actors.filter(e=>e.alive&&e.spawnFromCarrier).sort((a,b)=>dist(a,p)-dist(b,p))[0]||null;
@@ -88,7 +88,7 @@ function run(useBoost,step=1/60){
        tx+=dx;ty+=dy;break;
      }
    }
-   // The V7 bot demonstrates the arcade danger markers rather than tanking all damage.
+   // The V8 bot demonstrates the arcade danger markers rather than tanking all damage.
    const danger=g.actors.find(e=>e.alive&&e.charge>0&&e.charge<.40&&Math.hypot(p.x-e.aimX,p.y-e.aimY)<1.4);
    if(danger){
      const away=Math.atan2(p.y-danger.y,p.x-danger.x),opts=[away+Math.PI/2,away-Math.PI/2,away];
@@ -108,7 +108,7 @@ function run(useBoost,step=1/60){
    assert.ok(!wall(g.map,p.x,p.y));assert.ok(p.energy>=0);
  }
  assert.equal(g.status,'victory','failed at '+g.stage+' '+g.objective+' '+g.player.x+','+g.player.y+' HP '+g.player.hp);
- assert.equal(g.stagesCleared,3);assert.equal(events.filter(n=>n==='door').length,3);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.carbine.owned);assert.ok(events.filter(e=>e==='reinforcement').length>=2);
+ assert.equal(g.stagesCleared,3);assert.equal(events.filter(n=>n==='door').length,3);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.carbine.owned);assert.ok(events.filter(e=>e==='reinforcement').length>=2);assert.ok(events.includes('blackout'));assert.ok(events.includes('power-restore'));assert.ok(events.includes('anomaly-warning'));assert.ok(events.includes('anomaly-pulse'));assert.ok(events.includes('machinery'));
 }
 test('entire campaign survives at 60Hz, no optional power assist',()=>run(false));
 test('entire campaign survives at 30Hz with optional power assist',()=>run(true,1/30));
@@ -153,7 +153,7 @@ test('two weapon types only, unlocks, counted ammo, reload, switch and persisten
  advance(g,18);assert.ok(g.player.tool.progress>0&&g.reloadTime>0);advance(g,50);assert.equal(g.ammo,10);assert.equal(g.reserve,29);
  const gear=g.entities.find(e=>e.type==='weapon');Object.assign(g.player,{x:gear.x,y:gear.y});g.tick(.01);
  assert.equal(gear.alive,false);assert.equal(g.reserve,39);
- at(g,'crank');g.interact();at(g,'exit');g.interact();
+ at(g,'shelter-power');g.interact();at(g,'crank');g.interact();at(g,'exit');g.interact();
  assert.equal(g.weaponId,'pistol');assert.equal(g.ammo,10);assert.equal(g.reserve,39);
  const carbine=g.entities.find(e=>e.type==='weapon');Object.assign(g.player,{x:carbine.x,y:carbine.y});g.tick(.01);
  assert.equal(g.weaponId,'carbine');assert.equal(g.ammo,20);
@@ -209,7 +209,7 @@ test('carrier spots operator immediately, telegraphs finite arrival, spawns exac
  advance(g,95);assert.equal(g.alarm.waves,1);assert.equal(g.alarm.spawned,2);assert.equal(c.flightState,'drop');
  const rein=g.actors.filter(e=>e.spawnFromCarrier);
  assert.equal(rein.length,2);assert.ok(rein.every(e=>e.spawnHeight>0&&e.weaponVariant!==undefined&&!wall(g.map,e.x,e.y)));
- at(g,'crank');assert.ok(g.interact());at(g,'exit');assert.equal(g.interact(),false);
+ at(g,'shelter-power');assert.ok(g.interact());at(g,'crank');assert.ok(g.interact());at(g,'exit');assert.equal(g.interact(),false);
  advance(g,150);assert.equal(g.alarm.waves,1);assert.equal(g.alarm.state,'departed');
  assert.ok(rein.every(e=>e.spawnHeight===0));assert.equal(g.security,2);
  for(const e of rein)e.alive=false;
@@ -226,4 +226,49 @@ test('transport can be disabled before wave; no phantom security requirement',()
  }
  assert.equal(c.flightState,'disabled');assert.equal(g.security,0);assert.equal(c.alive,false);advance(g,240);
  assert.equal(g.alarm.waves,0);assert.ok(events.some(o=>o.event==='carrier-disabled'));assert.equal(events.some(o=>o.event==='reinforcement'),false);
+});
+
+test('shelter blackout triggers once, restoration visibly persists, machinery gates obey the story',()=>{
+ const g=play(),events=[];g.onEvent=(name,detail)=>events.push({name,detail});
+ for(const e of g.actors)e.alive=false;g.carrier.alive=false;
+ assert.equal(g.environment.stageTag,'shelter');assert.equal(g.environment.blackout,false);
+ advance(g,30,{forward:1,sprint:true});advance(g,2);
+ assert.equal(g.environment.blackout,true);assert.ok(g.environment.power<.3);
+ assert.equal(events.filter(e=>e.name==='blackout').length,1);
+ at(g,'crank');assert.equal(g.interact(),false);assert.ok(g.map.some(r=>r.includes('D')));
+ at(g,'shelter-power');assert.ok(g.interact());assert.equal(g.environment.blackout,false);assert.equal(g.environment.power,1);
+ at(g,'crank');assert.ok(g.interact());assert.ok(!g.map.some(r=>r.includes('D')));
+ assert.ok(g.environment.machinery>0);advance(g,150);
+ assert.equal(events.filter(e=>e.name==='blackout').length,1);assert.equal(events.filter(e=>e.name==='power-restore').length,1);
+ assert.ok(events.some(e=>e.name==='machinery'&&e.detail.phase==='gate'));
+});
+test('anomaly telegraphs before ambient surge, synchronized hazards and no invisible damage',()=>{
+ for(const stage of [2,3]){
+   const g=play(),events=[];g.setup(stage);g.onEvent=e=>events.push(e);g.carrier.alive=false;
+   for(const e of g.actors)e.alive=false;
+   const hazard=g.entities.find(e=>e.type==='hazard');Object.assign(g.player,{x:hazard.x,y:hazard.y});
+   const hp=g.player.hp;let warned=false,active=false;
+   for(let i=0;i<600;i++){
+     g.tick(1/60);
+     if(g.environment.anomalyPhase==='warning'){warned=true;assert.ok(hazard.charge>0);assert.equal(hazard.active,false);}
+     if(g.environment.anomalyPhase==='active'){active=true;assert.ok(warned&&hazard.active);assert.ok(g.environment.power<.4);}
+   }
+   assert.ok(warned&&active);assert.equal(g.player.hp,hp);assert.ok(events.indexOf('anomaly-warning')<events.indexOf('anomaly-pulse'));
+   assert.equal(g.environment.anomalyPhase,'idle');
+ }
+});
+test('checkpoint restores stage entrance, resources, timer and score without farming prior run',()=>{
+ const g=play();at(g,'shelter-power');assert.ok(g.interact());at(g,'crank');assert.ok(g.interact());
+ advance(g,3);g.carrier.alive=false;at(g,'exit');
+ // No pending encounter before this isolated checkpoint test.
+ g.alarm.state='disabled';assert.ok(g.interact());assert.equal(g.checkpoint.stage,2);assert.equal(g.status,'playing');
+ const baseline=JSON.stringify(g.loadout),score=g.score,time=g.elapsed,hp=g.player.hp,cp=g.checkpoint;
+ at(g,'weapon');g.tick(.01);assert.equal(g.weaponId,'carbine');assert.ok(g.loadout.carbine.owned);
+ at(g,'log');assert.ok(g.interact());advance(g,25);assert.ok(g.score>score&&g.elapsed>time);
+ g.hurt(100);assert.equal(g.status,'dead');assert.ok(g.restartCheckpoint());
+ assert.equal(g.stage,2);assert.equal(g.checkpoint.stageName,cp.stageName);assert.equal(g.player.hp,hp);
+ assert.equal(g.score,score);assert.equal(g.elapsed,time);assert.equal(JSON.stringify(g.loadout),baseline);
+ assert.equal(g.weaponId,'pistol');assert.equal(g.cores,0);assert.ok(g.entities.find(e=>e.type==='weapon').alive);
+ assert.equal(g.alarm.state,'patrol');assert.equal(g.environment.anomalyPhase,'idle');
+ g.restart();assert.equal(g.checkpoint.stage,1);assert.equal(g.elapsed,0);
 });

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10141c">
-  <meta name="description" content="NEON VEIL — атмосферный браузерный ASCII-хоррор. Пройдите трамвайное депо, насосную и реактор. Узнайте, что случилось за Завесой.">
-  <title>NEON VEIL v0.7.0 • Глубина</title>
-  <link rel="stylesheet" href="./style.css?v=0.7.0">
+  <meta name="theme-color" content="#171a1d">
+  <meta name="description" content="NEON VEIL — оригинальный индустриальный ASCII-хоррор. Покиньте эвакуированное убежище, пройдите лабораторию и доберитесь до аварийного выхода из промзоны.">
+  <title>NEON VEIL 0.8 — Разлом</title>
+  <link rel="stylesheet" href="./style.css?v=0.8.0">
 </head>
 <body data-state="menu">
   <main id="shell" aria-label="NEON VEIL">
@@ -28,6 +28,7 @@
         <div id="questDetails"></div>
         <div id="alarmReadout" aria-label="Воздушная тревога" data-alarm="quiet"><i aria-hidden="true">◇</i><div><strong id="alarmText">Воздушный патруль</strong><small id="alarmCount"></small></div></div>
         <div id="securityText"></div>
+        <div id="environmentReadout" data-environment="quiet" role="status" aria-live="polite"><span class="env-marker" aria-hidden="true">◈</span><div><strong id="environmentText"></strong><small id="environmentDetail"></small></div></div>
       </section>
       <figure class="radar-panel"><figcaption>СХЕМА · СЕКТОР</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
@@ -61,47 +62,54 @@
 
     <section id="overlay" aria-labelledby="overlayTitle">
       <div class="overlay-frame">
-        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–07 · ГЛУБИНА</span></div>
+        <div class="overlay-meta"><span><i></i> DARKLINE // ПОЛЕВОЙ АРХИВ</span><span>NV–08 · РАЗЛОМ</span></div>
         <div class="overlay-grid">
           <div class="overlay-content">
-            <div class="eyebrow"><span>NV // 07</span> ПОЛЕВЫЕ ОПЕРАЦИИ</div>
+            <div class="eyebrow"><span>NV // 08</span> КАТАСТРОФА В УЗЛЕ С-17</div>
             <h1 id="overlayTitle">NEON VEIL</h1>
-            <p id="overlayText">За Завесой остался живой сигнал. Пройдите трамвайное депо и насосную, затем вызовите кабину у реактора.</p>
+            <div class="chapter-title">РАЗЛОМ <span>· 0.8</span></div>
+            <p id="overlayText">Убежище С-17 эвакуировано. Последний сигнал с объекта «Предел» оборвался, а аварийный выход закрыт. Пройдите вымерший узел, выясните, что произошло в лаборатории, и доберитесь до промзоны.</p>
             <div class="overlay-actions">
-              <button type="button" id="startButton" class="primary-button">Начать вылазку</button>
+              <button type="button" id="startButton" class="primary-button">Начать эвакуацию</button>
               <small id="assetStatus" role="status"></small>
               <a href="./armory.html" id="armoryLink" class="secondary-button">Осмотр снаряжения</a>
               <button type="button" id="restartButton" class="secondary-button">Начать заново</button>
             </div>
           </div>
           <div class="terminal-art" aria-hidden="true">
-            <div class="terminal-coord"><span>RIFT / 03</span><span>∑ ≠ 0</span></div>
+            <div class="terminal-coord"><span>СХЕМА ЭВАКУАЦИИ</span><span>НЕ МАСШТАБ</span></div>
             <div class="rift-grid"></div>
-            <svg class="rift-mark" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <svg class="rift-mark transit-diagram" viewBox="0 0 280 250" fill="none" xmlns="http://www.w3.org/2000/svg">
               <defs>
-                <linearGradient id="riftLight" x1="23" y1="44" x2="213" y2="211" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#d6e0ee"/><stop offset=".52" stop-color="#8597bf"/><stop offset="1" stop-color="#7cc5bd"/>
-                </linearGradient>
-                <pattern id="termDots" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M1 1h1v1H1z" fill="#b1bfd3" fill-opacity=".7"/></pattern>
+                <linearGradient id="riftLight" x1="52" y1="64" x2="225" y2="181" gradientUnits="userSpaceOnUse"><stop stop-color="#9eb3ac"/><stop offset="1" stop-color="#c1b08c"/></linearGradient>
+                <pattern id="termDots" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M1 1h1v1H1z" fill="#a8b0ae" fill-opacity=".45"/></pattern>
+                <pattern id="diagHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v7" stroke="#b29c76" stroke-width="1" opacity=".22"/></pattern>
               </defs>
-              <circle cx="120" cy="120" r="96" stroke="#8d9ebf" stroke-opacity=".35" stroke-dasharray="1 6" stroke-width="2"/>
-              <path d="M120 10v18m0 184v18M10 120h18m184 0h18" stroke="#8d9ebf" stroke-opacity=".5"/>
-              <path d="M120 24 202 73v94l-82 49-82-49V73z" stroke="#66748c" stroke-opacity=".25"/>
-              <path d="M120 42 188 81v78l-68 39-68-39V81z" fill="url(#termDots)" fill-opacity=".33" stroke="url(#riftLight)" stroke-opacity=".55"/>
-              <path d="M120 45 173 118 120 193 67 118z" fill="#171d28" stroke="url(#riftLight)" stroke-width="1.7"/>
-              <path d="M120 45v148m-53-75 53 23 53-23m-95 15 42-71 40 68" stroke="url(#riftLight)" stroke-opacity=".53"/>
-              <path d="M120 78l21 39-21 45-22-45z" fill="#c6f5ff" fill-opacity=".14" stroke="url(#riftLight)" stroke-width="2"/>
-              <path d="m119 95 11 24-12 21-9-21z" fill="#d9e6e8"/>
-              <path d="M37 107h50m-21 9h-4m78-9h58m-26 30h23m-152 4h74m36 13h18m-30-59h27" stroke="url(#riftLight)" stroke-opacity=".84"/>
-              <path d="M27 176v29h29m157-29v29h-29M27 64V35h29m157 29V35h-29" stroke="#8f91ce" stroke-opacity=".61"/>
+              <path d="M18 28h70v48H18zM97 70h112v70H97zM194 159h65v62h-65z" fill="url(#termDots)" stroke="#6f7675"/>
+              <path d="M26 47h46v17H26zM109 82h86v45h-86zM205 171h43v39h-43z" fill="#252a2c" stroke="#89928f"/>
+              <path d="M52 64v42h103v75h70" stroke="#192225" stroke-width="13"/>
+              <path d="M52 64v42h103v75h70" stroke="url(#riftLight)" stroke-opacity=".7" stroke-width="5"/>
+              <path d="M52 64v42h103v75h70" stroke="#cad8d3" stroke-dasharray="1 7" stroke-width="2"/>
+              <path d="M52 107H24v67h65M155 106h71V32h-70" stroke="#757b79" stroke-dasharray="3 4"/>
+              <path d="M112 149l22-27 18 15 14-11 36 45-25 17-38-17-24 8z" fill="url(#diagHatch)" stroke="#d1ac71" stroke-dasharray="5 4"/>
+              <circle cx="52" cy="64" r="5" fill="#d3e4df" stroke="#1d2728" stroke-width="2"/>
+              <circle cx="155" cy="106" r="5" fill="#d3e4df" stroke="#1d2728" stroke-width="2"/>
+              <circle cx="225" cy="181" r="5" fill="#e8b566" stroke="#1d2728" stroke-width="2"/>
+              <g fill="#c8d0cd" font-family="monospace" font-size="9">
+                <text x="20" y="21">С-17 · УБЕЖИЩЕ</text>
+                <text x="99" y="62">02 · ПРЕДЕЛ</text>
+                <text x="187" y="151">03 · ВЫХОД</text>
+              </g>
+              <g fill="#dfb878" font-family="monospace" font-size="9"><text x="17" y="194">! ЗОНА НЕСТАБИЛЬНА</text><text x="174" y="236">АВАРИЙНЫЙ МАРШРУТ</text></g>
+              <path d="M8 18V8h14m236 0h14v10M8 232v10h14m236 0h14v-10" stroke="#8d9996"/>
             </svg>
-            <div class="terminal-bar"><span>ОБЪЕКТ: ЗАВЕСА</span><span class="blink">● ONLINE</span></div>
+            <div class="terminal-bar"><span>АРХИВ АВАРИЙНОГО ПЛАНА</span><span class="blink">● СВЯЗЬ</span></div>
           </div>
         </div>
         <ol class="field-guide" aria-label="Краткий инструктаж">
-          <li><strong>Сверьтесь с радаром</strong><span>Цель слева. Схема сектора и ваше направление справа.</span></li>
-          <li><strong>Подойдите к объекту</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
-          <li><strong>Снаряжение и атака</strong><span>Следите за воздушным патрулём и боезапасом. 1–2/Q — смена снаряжения, R — перезарядка.</span></li>
+          <li><strong>Маршрут</strong><span>Цель слева, направление на схеме справа.</span></li>
+          <li><strong>Действие</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
+          <li><strong>Выживание</strong><span>Следите за питанием, аномалиями и тревогой. 1–2/Q — смена, R — перезарядка.</span></li>
         </ol>
         <section class="session-settings" aria-label="Настройки игры">
           <span class="settings-label">НАСТРОЙКИ</span>
@@ -128,6 +136,6 @@
     </nav>
     <noscript>Для игры включите JavaScript.</noscript>
   </main>
-  <script type="module" src="./main.js?v=0.7.0"></script>
+  <script type="module" src="./main.js?v=0.8.0"></script>
 </body>
 </html>

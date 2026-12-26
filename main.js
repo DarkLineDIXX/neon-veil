@@ -1,7 +1,7 @@
-import { Game, WEAPONS } from './game.js?v=0.7.0';
-import { Renderer } from './render.js?v=0.7.0';
-import { GameAudio } from './audio.js?v=0.7.0';
-import { Viewmodel } from './viewmodel.js?v=0.7.0';
+import { Game, WEAPONS } from './game.js?v=0.8.0';
+import { Renderer } from './render.js?v=0.8.0';
+import { GameAudio } from './audio.js?v=0.8.0';
+import { Viewmodel } from './viewmodel.js?v=0.8.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
@@ -34,7 +34,7 @@ game.onEvent=(event,detail)=>{
   if(event==='pulse'&&!(feedback==='banish'&&game.time<feedbackUntil)){feedback=detail?.hit?'hit':'pulse';feedbackUntil=game.time+.19;}
   if(event==='banish'){feedback='banish';feedbackUntil=game.time+.28;}
   if(event==='blocked'||event==='dry'){feedback='blocked';feedbackUntil=game.time+.24;}
-  if(event==='start'||event==='stage'){feedback='';feedbackUntil=0;}if(event==='start'){hitchCount=0;lastP95=0;}
+  if(event==='start'||event==='stage'||event==='checkpoint'){feedback='';feedbackUntil=0;}if(event==='start'){hitchCount=0;lastP95=0;}
 };
 function soundToggle(){
   muted=!muted;storage.set('neon-veil-muted',muted?'1':'0');
@@ -79,6 +79,7 @@ startButton?.addEventListener('click',()=>{
   unlockAudio();clearInput();
   if(game.status==='paused')game.resume();
   else if(game.status==='menu') game.start();
+  else if(game.status==='dead'&&game.checkpoint&&typeof game.restartCheckpoint==='function')game.restartCheckpoint();
   else game.restart();
 });
 $('pauseButton')?.addEventListener('click',togglePause);
@@ -204,9 +205,9 @@ function showState(){
     if(game.status==='victory'||game.status==='dead'){
       best=Math.max(best,game.score||0);storage.set('neon-veil-best',String(best));
     }
-    if(game.status==='menu'){setText('overlayTitle','NEON VEIL');setText('overlayText','Войдите в карантинный район: трамвайное депо, насосная, крыша реактора. Осматривайте объекты, открывайте проходы и дождитесь эвакуации. Нажимайте E у объектов.');setText('startButton','Начать операцию')}
+    if(game.status==='menu'){setText('overlayTitle','NEON VEIL');setText('overlayText','Убежище С-17 эвакуировано. Последний сигнал с объекта «Предел» оборвался, аварийный выход закрыт. Пройдите вымерший узел, изучите лабораторию и доберитесь до промзоны.');setText('startButton','Начать эвакуацию')}
     if(game.status==='paused'){setText('overlayTitle','ПАУЗА');setText('overlayText','Операция приостановлена. Тьма подождёт.');setText('startButton','Продолжить')}
-    if(game.status==='dead'){setText('overlayTitle','СИГНАЛ ПОТЕРЯН');setText('overlayText','Очки: '+game.score+' · Рекорд: '+best);setText('startButton','Повторить')}
+    if(game.status==='dead'){setText('overlayTitle','СИГНАЛ ПОТЕРЯН');setText('overlayText','Очки: '+game.score+' · Рекорд: '+best+(game.checkpoint?' · Контрольная точка: '+(game.checkpoint.stageName||game.stageName):''));setText('startButton',game.checkpoint?'С контрольной точки':'Повторить')}
     if(game.status==='victory'){setText('overlayTitle','СИГНАЛ ВОССТАНОВЛЕН');setText('overlayText','Операция завершена. Очки: '+game.score+' · Рекорд: '+best);setText('startButton','Новая операция')}
   }
   const p=game.player||{};
@@ -222,6 +223,16 @@ function showState(){
   setText('alarmText',(alarmNames[state]||'В секторе тревога')+(pending>.01?' · '+Math.ceil(pending)+'с':''));
   $('alarmReadout').dataset.alarm=hot?'hot':state==='disabled'||state==='clear'?'clear':'quiet';
   setText('alarmCount',Number(alarm.spawned)>0?'Подкрепление: '+alarm.spawned:'');
+  const env=game.environment||{},phase=env.anomalyPhase||'idle',remaining=Math.max(0,Number(env.anomalyRemaining)||0);
+  const seconds=remaining>.01?' · '+Math.ceil(remaining)+'с':'';
+  const environment=$('environmentReadout');
+  let envText='',envDetail='',envState='quiet';
+  if(phase==='active'){envText='РАЗЛОМ АКТИВЕН';envDetail='Искажение поля'+seconds;envState='danger';}
+  else if(phase==='warning'){envText='Аномалия нестабильна';envDetail='До выброса'+seconds;envState='warning';}
+  else if(env.blackout){envText='ПИТАНИЕ ОТКЛЮЧЕНО';envDetail='В секторе темно';envState='danger';}
+  else if(env.power<.9){envText='Низкое напряжение';envDetail='Питание '+Math.round(clamp(env.power,0,1)*100)+'%';envState='warning';}
+  else if(env.stageTag==='annex'){envText='Питание восстановлено';envDetail='Система активна';envState='clear';}
+  if(environment){environment.dataset.environment=envState;setText('environmentText',envText);setText('environmentDetail',envDetail);setVisible(environment,!!envText);}
   const security=game.security;
   const guards=Number.isFinite(security)?security:security?.remaining??0;
   setText('securityText',guards>0?'Выход закрыт · '+(security&&game.securityText?game.securityText:guards):'');
@@ -248,7 +259,7 @@ function showState(){
 
   setText('stage',String(game.stage??1).padStart(2,'0')+'/'+String(game.totalStages||3).padStart(2,'0'));setText('score',String(game.score??0).padStart(5,'0'));
   setText('objective',game.objective||'');setText('message',game.message||'');setText('prompt',game.prompt||'');
-  setText('questDetails',game.questDetails||game.stageName||'');setVisible($('restartButton'),game.status==='paused');
+  setText('questDetails',game.questDetails||game.stageName||'');setVisible($('restartButton'),game.status==='paused'||(game.status==='dead'&&!!game.checkpoint));
   setText('fps',measuredFps||'—');setText('perfSummary',measuredFps?measuredFps+' FPS · p95 '+lastP95+' мс · задержки >50 мс: '+hitchCount:'');setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));drawRadar();
 }
 // Independent fixed-step simulation; rendering and HUD are decoupled.

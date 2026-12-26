@@ -9,11 +9,12 @@ const positive = (v, min = .0001) => Math.max(min, v);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const HOSTILE = new Set(['shade', 'warden', 'drone', 'brute', 'boss']);
-const MACHINERY = new Set(['generator', 'switch', 'terminal', 'beacon', 'core']);
+const MACHINERY = new Set(['generator', 'switch', 'terminal', 'beacon', 'core','pump','reactor','vent','crank']);
+const ANOMALIES = new Set(['anomaly','rift','distortion','hazard','field','singularity']);
 const AIR = [
-  { rumble: 115, air: 590, bed: .18, hiss: .064, incident: 2.5 },
-  { rumble: 81,  air: 990, bed: .16, hiss: .039, incident: 3.3 },
-  { rumble: 176, air: 413, bed: .22, hiss: .053, incident: 2.1 },
+  { rumble: 92,  air: 470, bed: .24, hiss: .078, incident: 2.4, cues:['creak','drip','creak','cable','radio','steam'] },
+  { rumble: 72,  air: 870, bed: .21, hiss: .065, incident: 2.6, cues:['drip','drip','steam','cable','flicker','creak'] },
+  { rumble: 152, air: 360, bed: .30, hiss: .086, incident: 1.8, cues:['rift','cable','pressure','flicker','reactor','creak'] },
 ];
 
 function prng(seed) {
@@ -56,7 +57,7 @@ function makeNoise(ctx, seconds, colour, seed) {
 
 // One-shot recordings synthesized in memory: detuned damped resonators,
 // mechanical impulses and broadband discharge. No external samples or music.
-const CUE_LENGTH = {collapse:.69, servo:.32, heavy:.47, impact:.28, arc:.28, pistol:.17, scattergun:.70, carbine:.24, equip:.30, dry:.14, snap:.12, latch:.26, rattle:.33, heel:.23, grate:.29, splash:.32, needle:.21, enemyBurst:.42, flare:.77, alarm:.64, arrival:1.25, drop:.45, retreat:.92};
+const CUE_LENGTH = {collapse:.69, servo:.32, heavy:.47, impact:.28, arc:.28, pistol:.17, scattergun:.70, carbine:.24, equip:.30, dry:.14, snap:.12, latch:.26, rattle:.33, heel:.23, grate:.29, splash:.32, needle:.21, enemyBurst:.42, flare:.77, alarm:.64, arrival:1.25, drop:.45, retreat:.92, creak:1.32, drip:.54, cable:.92, steam:1.53, flicker:.42, rift:1.28, pressure:1.16, reactor:1.93, radio:.84};
 function makeTransient(ctx, kind, seed) {
   const rate = Math.min(28000, ctx.sampleRate || 28000);
   const dur = CUE_LENGTH[kind] || .28;
@@ -111,6 +112,50 @@ function makeTransient(ctx, kind, seed) {
       y+=rise*tail*(sub*.55+body*.42);
       y+=ring(t,.035,78,.18)*.32+ring(t,.057,192,.12)*.22;
       y+=click(t,.061,.18)*crack*.13+click(t,.25,.12)*grit*.11;
+    } else if (kind==='creak') {
+      // Slow corrugated-sheet deformation, irregular friction, distant metal ring.
+      const swell=Math.min(1,t/.32)*Math.exp(-t/.65);
+      const shudder=.52+.48*Math.sin(TAU*(8*t+2.3*t*t)+lp*2);
+      y+=swell*shudder*(body*.23+sub*.22+grit*.07);
+      y+=swell*(.20*Math.sin(TAU*(112*t-21*t*t))+.09*Math.sin(TAU*(297*t-49*t*t)));
+      for(const k of [.21,.57,.83])y+=ring(t,k,156+k*76,.14)*.10+click(t,k,.024)*crack*.14;
+    } else if(kind==='drip') {
+      // Short hollow resonances over a watery scattering tail.
+      for(const k of [0,.185,.317]){
+        y+=click(t,k,.016)*grit*.19+ring(t,k,1180-k*960,.030)*.22;
+        y+=ring(t,k+.008,477-k*220,.059)*.16+click(t,k+.015,.030)*body*.12;
+      }
+    } else if(kind==='cable') {
+      const pulse=.55+.45*Math.sin(TAU*19*t+1.7*Math.sin(TAU*2.3*t));
+      const env=Math.min(1,t/.15)*Math.exp(-t/.40);
+      y+=env*pulse*(.17*Math.sin(TAU*96*t)+.13*Math.sin(TAU*194*t)+grit*.17+body*.15);
+      for(const k of [.13,.32,.49])y+=click(t,k,.018)*crack*.14;
+    } else if(kind==='steam') {
+      const breath=Math.min(1,t/.18)*Math.exp(-t/.57);
+      y+=breath*(body*.30+grit*.24)*(1+.16*Math.sin(TAU*6.3*t));
+      y+=ring(t,.024,168,.091)*.18+click(t,.012,.046)*sub*.24;
+    } else if(kind==='flicker') {
+      for(const k of [0,.031,.102,.121,.235]){
+        y+=click(t,k,.022)*(grit*.37+body*.18)+ring(t,k,617,.026)*.12;
+      }
+    } else if(kind==='rift') {
+      // Entirely invented sonic anomaly: broken spectral grains and contrary sweeps.
+      const env=Math.min(1,t/.28)*Math.exp(-t/.64), trem=.67+.33*Math.sin(TAU*(5*t+3*t*t));
+      y+=env*trem*(.19*Math.sin(TAU*(97*t+54*t*t))+.12*Math.sin(TAU*(341*t-81*t*t))+sub*.34+body*.13);
+      for(const k of [.20,.44,.51,.81])y+=click(t,k,.057)*crack*.21+ring(t,k,1090+k*310,.073)*.12;
+    } else if(kind==='pressure'||kind==='reactor'){
+      // Long nonmusical pressure movement; no notes or musical rhythm.
+      const env=Math.min(1,t/.27)*Math.exp(-t/(kind==='reactor'?1.1:.54));
+      y+=env*(.33*sub+.22*body+.25*Math.sin(TAU*(41*t+8*t*t))+
+        .16*Math.sin(TAU*(73*t-7*t*t))+.07*grit);
+      for(const k of [.19,.42,.72])y+=click(t,k,.038)*body*.24+ring(t,k,110,.15)*.15;
+      if(kind==='reactor')y+=Math.min(1,Math.max(0,(t-.81)/.2))*Math.exp(-Math.max(0,t-.81)/.42)*(grit*.22+sub*.18);
+    } else if(kind==='radio'){
+      // Static only; no sampled speech or music.
+      for(const [k,l] of [[0,.18],[.25,.12],[.42,.28]]){
+        const q=t-k;if(q>=0&&q<l)y+=Math.min(1,q/.012)*Math.min(1,(l-q)/.03)*(grit*.28+body*.16);
+      }
+      y+=click(t,.02,.014)*crack*.32+click(t,.72,.025)*grit*.20;
     } else if (kind==='alarm') {
       // Three dry diagnostic buzzes, aperiodic grit rather than a tune.
       for(const k of [0,.19,.37]) {
@@ -215,6 +260,8 @@ export class GameAudio {
     this.creatureAt = 0;
     this.heartbeatAt = 0;
     this.gates = Object.create(null);
+    this.lastIncident = '';
+    this.anomalyAt=0;
     this.resumePending = false;
     this.pendingStart = null;
     this.hidden = typeof document !== 'undefined' && document.hidden;
@@ -608,6 +655,57 @@ export class GameAudio {
         this.burst(spatial, 670, 285, .105, .16, { q:1.4, ...game });
         this.tone(spatial, 162, 108, .096, .086, { wave:'triangle', ...game });
         break;
+      case 'anomaly': case 'anomaly-trigger': case 'anomaly-activate':
+      case 'anomaly-pulse': case 'rift':
+        if(!rare(.24))break;
+        this.contact(spatial,'rift',.72,{priority:3,rate:.87+this.random()*.26});
+        this.contact(spatial,'flicker',.27,{delay:.17,...game});
+        break;
+      case 'anomaly-warning':
+        if(!rare(.45))break;
+        this.contact({gain:Math.max(.38,spatial.gain),pan:spatial.pan},'cable',.51,{priority:4,rate:.74});
+        this.contact(spatial,'rift',.35,{delay:.24,...game,rate:1.19});
+        break;
+      case 'power-restore':
+        this.contact(self,'cable',.40,{priority:3,rate:1.19});
+        this.contact(self,'reactor',.48,{delay:.14,priority:2,rate:1.21});
+        break;
+      case 'machinery':
+        if(!rare(.30))break;
+        this.contact(spatial,'creak',.44,{priority:2,rate:.85});
+        this.contact(spatial,'pressure',.33,{delay:.21,...game});
+        break;
+      case 'checkpoint':
+        this.contact(self,'radio',.25,{priority:2,rate:1.36});
+        this.contact(self,'snap',.31,{delay:.10,...game});
+        break;
+      case 'anomaly-clear': case 'anomaly-close': case 'anomaly-stabilized':
+        this.contact(spatial,'pressure',.51,{priority:3,rate:1.16});
+        this.contact(spatial,'flicker',.16,{delay:.28,...game});
+        break;
+      case 'reactor': case 'reactor-shift': case 'reactor-start':
+      case 'pressure': case 'pressure-change':
+        if(!rare(.45))break;
+        this.contact({gain:Math.max(.32,spatial.gain),pan:spatial.pan},'reactor',.74,{priority:3});
+        break;
+      case 'blackout': case 'power-fail': case 'power-cut':
+        this.contact(self,'flicker',.52,{priority:3});
+        this.contact(self,'pressure',.35,{delay:.09,rate:.72, ...game});
+        break;
+      case 'radio': case 'radio-message': case 'transmission':
+        if(!rare(.27))break;
+        this.contact(self,'radio',.35,{priority:3});
+        break;
+      case 'vent': case 'steam': case 'steam-release':
+        this.contact(spatial,'steam',.47,game);
+        break;
+      case 'creak': case 'structure': case 'collapse':
+        this.contact(spatial,'creak',.59,{priority:2});
+        break;
+      case 'electrical': case 'flicker': case 'spark':
+        if(!rare(.20))break;
+        this.contact(spatial,'flicker',.47,game);
+        break;
       case 'alarm': {
         if(!rare(.55))break;
         // Important gameplay warning even before the carrier comes into view.
@@ -735,7 +833,9 @@ export class GameAudio {
     // Probe world only six times a second; footsteps have a separate cheap path.
     if (t < this.probeAt) return;
     this.probeAt = t + .16;
-    const env = AIR[(Math.floor(stage) - 1) % AIR.length];
+    const scene=state.environment || {};
+    const sceneIndex={shelter:0,annex:1,fracture:2}[scene.stageTag];
+    const env=AIR[sceneIndex===undefined?(Math.floor(stage)-1)%AIR.length:sceneIndex];
     const listen = playing && !this.muted && this.volume > .001;
     const mutedBed = this.hidden || state.status === 'paused' ? 0 :
       state.status === 'menu' ? .20 : playing ? 1 : .055;
@@ -743,10 +843,11 @@ export class GameAudio {
     if (!listen || !p) {
       this.carrier.gain.gain.setTargetAtTime(0,t,.18);return;
     }
-    let nearest = null, nearestD = 144, machine = null, machineD = 116, overhead=null, overheadD=484;
+    let nearest = null, nearestD = 144, machine = null, machineD = 116, overhead=null, overheadD=484, anomaly=null, anomalyD=144;
     for (const e of (state.entities || [])) {
       if (!e || e.alive === false || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
       const dx = p.x - e.x, dy = p.y - e.y, d2 = dx * dx + dy * dy;
+      if(ANOMALIES.has(e.type) && d2<anomalyD){anomaly=e;anomalyD=d2;}
       if(e.type==='carrier' && d2<overheadD){overhead=e;overheadD=d2;}
       if (MACHINERY.has(e.type) && d2 < machineD && (e.type !== 'generator' || e.active || e.used)) {
         machine = e; machineD = d2;
@@ -765,23 +866,39 @@ export class GameAudio {
     this.carrier.src.playbackRate.setTargetAtTime(1+overheadGain*.17,t,.35);
     if(this.carrier.panner)this.carrier.panner.pan.setTargetAtTime(fly.pan,t,.17);
     const pos = machine ? this.spatial(machine, state) : { gain: 0, pan:0 };
-    this.low.filter.frequency.setTargetAtTime(env.rumble + pos.gain * 96, t, .40);
-    this.high.filter.frequency.setTargetAtTime(env.air + pos.gain * 302, t, .34);
-    this.low.gain.gain.setTargetAtTime(env.bed * 1.23 + pos.gain * .24, t, .34);
-    this.high.gain.gain.setTargetAtTime(env.hiss * 1.42 + pos.gain * .11, t, .32);
-    if (this.high.panner) this.high.panner.pan.setTargetAtTime(pos.pan * .72 + .10, t, .24);
+    const eerie=anomaly?this.spatial(anomaly,state,12):{gain:0,pan:0};
+    const threat=nearest?clamp(1-Math.sqrt(nearestD)/12,0,1):0;
+    const indoors=this.enclosed(state);
+    const drift=Math.sin(t*.63+stage*2.1)*14;
+    const power=scene.blackout?.04:clamp(finite(scene.power,1),0,1);
+    const surge=scene.anomalyPhase==='active'?.23:scene.anomalyPhase==='warning'?.09:0;
+    const shake=clamp(finite(scene.shake),0,1);
+    const powered=.46+power*.54;
+    this.low.filter.frequency.setTargetAtTime(env.rumble * (.65+power*.35) + pos.gain * 96*power + eerie.gain*68+drift+shake*32, t, .60);
+    this.high.filter.frequency.setTargetAtTime(env.air * (.66+power*.34) + pos.gain * 302*power + eerie.gain*540+surge*730, t, .42);
+    this.low.gain.gain.setTargetAtTime(env.bed * powered*(1+.17*threat) + pos.gain * .22*power+surge*.29+shake*.03, t, .50);
+    this.high.gain.gain.setTargetAtTime(env.hiss * powered*(indoors?1.10:1.40) + pos.gain*.10*power+eerie.gain*.04+surge*.21, t, .42);
+    if (this.high.panner) this.high.panner.pan.setTargetAtTime(pos.pan*.55+eerie.pan*.32+.10, t, .33);
+    if(anomaly && t>=this.anomalyAt && eerie.gain>.045){
+      this.anomalyAt=t+2.2+this.random()*3.2;
+      this.contact(eerie,'rift',.37,{rate:.83+this.random()*.31,priority:1});
+    }
     if (t >= this.ambientAt) {
-      this.ambientAt = t + env.incident + this.random() * 5.8;
-      const a = this.random() * 2 - 1, air = { gain:.50 + this.random() * .34, pan:a * .80 };
-      if (this.random() < .49) {
-        // Pipe droplets with short specular splashes.
-        this.burst(air, 3200 + this.random()*2100, 910, .17, .10, { q:2.6 });
-        this.burst(air, 2650, 610, .090, .053, { q:2.0, delay:.19 });
-      } else {
-        // Transformer fault, or a far-off piece of metal shifting in the dark.
-        this.burst(air, 860, 224, .36, .088, { colour:true, attack:.046 });
-        this.burst(air, 1810, 331, .14, .052, { q:2.3, delay:.19 });
-      }
+      this.ambientAt = t + env.incident + this.random() * 6.8;
+      // Vary angle and distance rather than a loop or repeated musical sting.
+      // When a source is known anchor electrical/mechanical details to it.
+      const a=this.random()*TAU, d=2.5+this.random()*6.5;
+      const point={x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d};
+      let air=this.spatial(point,state,12);
+      let cue=env.cues[Math.floor(this.random()*env.cues.length)];
+      if(scene.blackout && ['cable','flicker','reactor'].includes(cue))cue=this.random()<.5?'creak':'drip';
+      if(cue===this.lastIncident)cue=env.cues[(env.cues.indexOf(cue)+1)%env.cues.length];
+      this.lastIncident=cue;
+      if(machine && ['cable','flicker','steam','reactor'].includes(cue))air=pos;
+      // Atmospheric details remain perceptible but subordinate to gameplay cues.
+      air={...air,gain:Math.max(.09,air.gain)*.93};
+      const level={creak:.43,drip:.42,cable:.27,steam:.46,radio:.24,flicker:.38,rift:.34,pressure:.39,reactor:.31}[cue];
+      this.contact(air,cue,level,{rate:.78+this.random()*.37,priority:1});
     }
     if (nearest && t >= this.creatureAt) {
       const enemy = this.spatial(nearest, state, 12);

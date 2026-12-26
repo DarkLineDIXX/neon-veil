@@ -9,27 +9,48 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const smooth=(current,target,rate,dt)=>target+(current-target)*Math.exp(-rate*dt);
 const eased=x=>x*x*(3-2*x);
 
-function loadAtlas(id){
- const image=new Image();
- const ready=new Promise(resolve=>{
-  image.onload=()=>{
-   const w=image.naturalWidth/FRAMES,h=image.naturalHeight;
-   if(!Number.isInteger(w)||w<120||h<100){resolve(null);return;}
-   const frames=[];
-   for(let i=0;i<FRAMES;i++){const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d',{alpha:true}).drawImage(image,i*w,0,w,h,0,0,w,h);frames.push(c);}
-   resolve({image,w,h,frames});
-  };
-  image.onerror=()=>resolve(null);
-  image.src=new URL('./assets/'+id+'-ascii.webp?v=0.7.0',import.meta.url).href;
+// Match the scene without altering the approved art geometry or its sprite anchors.
+// Composite the existing shaded and character-texture atlases once during preload.
+// Runtime draws use the same small cached frame and a cheap bounded light overlay.
+function loadImage(path){
+ return new Promise(resolve=>{
+  const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>resolve(null);
+  image.src=new URL(path+'?v=0.8.0',import.meta.url).href;
  });
- return ready;
 }
-
+async function loadAtlas(id){
+ const [ascii,shaded]=await Promise.all([
+  loadImage('./assets/'+id+'-ascii.webp'),loadImage('./assets/'+id+'.webp')
+ ]);
+ const image=ascii||shaded;if(!image)return null;
+ const w=image.naturalWidth/FRAMES,h=image.naturalHeight;
+ if(!Number.isInteger(w)||w<120||h<100)return null;
+ const blend=ascii&&shaded&&ascii.naturalWidth===shaded.naturalWidth&&ascii.naturalHeight===shaded.naturalHeight;
+ const frames=[];
+ // Blend photographic shading with fine typographic texture rather than a separate saturated neon layer.
+ // Color-graded once at asset load; no image-data readback in the render loop.
+ for(let i=0;i<FRAMES;i++){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{alpha:true});
+  ctx.filter='saturate(.42) contrast(.96)';
+  ctx.drawImage(image,i*w,0,w,h,0,0,w,h);
+  if(blend){ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=.36;ctx.drawImage(shaded,i*w,0,w,h,0,0,w,h);}
+  ctx.filter='none';ctx.globalAlpha=1;ctx.globalCompositeOperation='source-atop';
+  ctx.fillStyle='rgba(58,55,48,.115)';ctx.fillRect(0,0,w,h);
+  ctx.globalCompositeOperation='source-over';
+  frames.push(c);
+ }
+ return {w,h,frames};
+}
+const AREA_LIGHTS={
+  1:[105,97,78], // warm concrete and weathered metal
+  2:[77,92,96],  // pump-house steel and cool wet reflections
+  3:[111,83,67]  // low dusty red/amber at the reactor
+};
 export class Viewmodel {
  constructor(canvas){
   this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:true});this.quality='auto';
   this.atlases={};this.loading=true;this.selected=null;this.frame=0;this.hitTime=1;this.switchTime=1;
-  this.stride=0;this.walk=0;this.run=0;this.turn=0;this.previousAngle=null;this.sprintTime=0;this.use=0;this.reload=0;this.pending=null;this.equipDip=0;this.wobble=0;this.prevHp=null;this.hitSerial=0;
+  this.stride=0;this.walk=0;this.run=0;this.turn=0;this.previousAngle=null;this.sprintTime=0;this.use=0;this.reload=0;this.pending=null;this.equipDip=0;this.wobble=0;this.prevHp=null;this.hitSerial=0;this.lightR=105;this.lightG=97;this.lightB=78;this.lightMix=.11;
   this.ready=Promise.all(IDS.map(async id=>{const atlas=await loadAtlas(id);if(atlas)this.atlases[id]=atlas;return !!atlas;})).then(results=>{
    this.loading=false;return results.every(Boolean);
   });
@@ -88,14 +109,27 @@ export class Viewmodel {
   const sprint=this.run,swing=sprint*Math.sin(this.sprintTime);
   const dx=(motion*6*pose.sway+(player.strafe||0)*3-this.turn*1.7+swing*7+sprint*15+Math.sin(this.sprintTime*2.3)*this.wobble*6)*unit;
   const gesture=reload?Math.sin(Math.PI*progress):0;
-  const dy=(bob*3.6+sprint*23+equip*69+this.use*7+gesture*11-recoil*pose.lift)*unit;
+  const dy=(bob*2.9+sprint*21+equip*69+this.use*7+gesture*11-recoil*pose.lift)*unit;
   const angle=swing*.048+sprint*.11+equip*.105+gesture*.035-this.turn*.014+recoil*pose.roll+this.wobble*Math.sin(this.sprintTime*2.1)*.04;
+  const env=game.environment||{};
+  const light=AREA_LIGHTS[game.stage]||AREA_LIGHTS[1];
+  const anomaly=env.anomalyPhase==='active',warn=env.anomalyPhase==='warning';
+  const power=Number.isFinite(env.power)?clamp(env.power,0,1):1;
+  const dark=env.blackout?1:1-power;
+  const amount=clamp(.11+dark*.40+(anomaly?.14:warn?.07:0),.08,.63);
+  const pulseTint=anomaly?[50,117,112]:warn?[117,96,57]:dark>.55?[5,9,11]:light;
+  const step=game.status==='paused'?0:dt;
+  this.lightR=smooth(this.lightR,pulseTint[0],7,step);
+  this.lightG=smooth(this.lightG,pulseTint[1],7,step);
+  this.lightB=smooth(this.lightB,pulseTint[2],7,step);
+  this.lightMix=smooth(this.lightMix,amount,7,step);
+  const quake=(Number(env.shake)||0)*Math.sin(this.sprintTime*2.4)*3*unit;
   const flash=!reload&&!this.pending&&t<.13?Math.max(0,1-t/.13):0;
-  const drawKey=[id,this.frame,Math.round(dx*2),Math.round(dy*2),Math.round(angle*400),Math.round(flash*48),atlas?'art':'fallback'].join('|');
+  const drawKey=[id,this.frame,Math.round((dx+quake)*2),Math.round(dy*2),Math.round(angle*400),Math.round(flash*48),Math.round(this.lightMix*64),Math.round(this.lightR/4),Math.round(this.lightG/4),Math.round(this.lightB/4),atlas?'art':'fallback'].join('|');
   if(drawKey===this.lastKey)return;
   this.lastKey=drawKey;c.clearRect(0,0,w,h);
   c.save();
-  const baseX=w-width+dx,baseY=h-height+dy;
+  const baseX=w-width+dx+quake,baseY=h-height+dy;
   c.translate(baseX,baseY);
   c.translate(width*.62,height*.88);c.rotate(angle);c.translate(-width*.62,-height*.88);
   if(atlas){
@@ -111,6 +145,12 @@ export class Viewmodel {
    c.closePath();c.fill();
   }
   c.restore();
+  if(atlas){
+   // Light overlay respects the original sprite alpha mask, leaving the world transparent.
+   c.save();c.globalCompositeOperation='source-atop';
+   c.fillStyle='rgba('+Math.round(this.lightR)+','+Math.round(this.lightG)+','+Math.round(this.lightB)+','+this.lightMix.toFixed(3)+')';
+   c.fillRect(0,0,w,h);c.restore();
+  }
   if(flash>0&&atlas){
    // Artwork-space anchor follows the exact draw transform. This is a purely cosmetic
    // light effect; game aim/impact are provided independently by the world renderer.

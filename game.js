@@ -21,33 +21,49 @@ function district(name,briefing,w,h,spawn,shapes,items) {
   return {name,briefing,layout:a.map(r=>r.join('')),items,spawn:{x:spawn[0]+.5,y:spawn[1]+.5}};
 }
 export const LEVELS=[
-  district('Двор последнего трамвая','В эфире один живой голос: «Я под депо». У рельсов лежит VEIL-9. Дальше пульт ворот.',24,15,[2,7],[
-    [1,7,22,1,'='],[1,8,22,1,'='],[3,2,4,2,'1'],[10,2,3,3,'4'],[3,11,4,2,'1'],[9,10,4,2,'4'],
-    [17,1,1,13,'1'],[20,2,2,3,'3'],[20,11,2,2,'3']
-  ],[obj('terminal',13,7,'Пульт грузовых ворот','crank'),obj('door',17,7,'Грузовые ворота'),obj('exit',21,7,'Лифт в насосную'),
-    obj('log',4,5,'Билет диспетчера'),obj('crate',8,6,'Ящик с резервом'),obj('med',14,11,'Аптечка'),arm('pistol',6,7),ammo('pistol',11,7,40),obj('med',19,9,'Аптечка'),
-    obj('shade',15,3),obj('shade',12,12),obj('drone',16,5),obj('warden',19,4),obj('drone',20,8),obj('carrier',13,8,'Небесный дозор')]),
-  district('Насосная № 6','У входа лежит ARC-4. Рабочий дрон за переборкой; ключ в аварийном шкафу.',22,17,[2,3],[
-    [2,6,17,3,'~'],[8,6,2,3,'='],[15,6,2,3,'='],[1,10,20,1,'2'],[5,2,2,3,'2'],[11,2,2,2,'2'],
-    [3,12,2,2,'4'],[11,12,2,3,'2'],[16,12,1,2,'2']
-  ],[obj('crate',8,3,'Аварийный шкаф','fuse'),obj('generator',17,5,'Насос аварийной откачки','pump'),
-    obj('door',9,10,'Переборка'),obj('loot',8,13,'Ремонтный дрон ИВА','rescue'),obj('exit',18,14,'Технический подъёмник'),
-    obj('log',2,5,'Вахтенный журнал'),arm('carbine',4,3),ammo('carbine',10,5,45),ammo('pistol',17,4,20),ammo('carbine',14,14,35),
-    obj('warden',14,7),obj('shade',14,4),obj('drone',18,9),obj('shade',5,14),obj('brute',17,13),obj('drone',18,15),
-    ammo('carbine',9,8,30),obj('med',10,12,'Аптечка'),obj('med',17,14,'Аптечка'),obj('carrier',15,5,'Небесный дозор')]),
-  district('Реактор рассвета','Крыша открыта ветру. Установите спасённого дрона на маяк, чтобы вызвать кабину.',25,19,[3,9],[
-    [2,8,21,3,'='],[1,3,23,1,'~'],[1,15,23,1,'~'],[5,3,2,1,'='],[18,15,2,1,'='],
-    [7,5,3,2,'5'],[15,5,3,2,'5'],[7,12,3,2,'5'],[15,12,3,2,'5'],[12,7,1,1,'5'],[12,11,1,1,'5'],
-    [21,1,1,17,'3']
-  ],[obj('beacon',12,9,'Крыша: аварийный маяк','beacon'),obj('switch',17,9,'Резервная линия','boost'),obj('door',21,9,'Люк кабины'),
-    obj('exit',23,9,'Эвакуационная кабина'),obj('log',5,6,'Последняя смена'),obj('med',18,11,'Аптечка'),
-    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),arm('carbine',5,9),ammo('carbine',11,9,85),ammo('carbine',18,9,40),ammo('pistol',10,10,30),
-    obj('med',10,6,'Аптечка'),obj('med',20,10,'Аптечка'),
-    obj('boss',18,5),obj('drone',15,14),obj('warden',12,5),obj('brute',16,10),obj('shade',11,13),obj('drone',20,6),obj('shade',20,13),obj('warden',23,12),obj('carrier',13,9,'Небесный дозор')])
+  district('Убежище узла С-17','Последний маршрут закрыт. Из глубины тоннеля идёт сообщение: «Предел работает… берите питание в убежище».',28,19,[2,9],[
+    [1,8,26,3,'='],[3,2,3,3,'1'],[9,2,1,4,'1'],[9,6,5,1,'4'],[13,2,3,3,'4'],
+    [4,13,3,4,'1'],[9,12,5,2,'1'],[14,15,3,2,'4'],[18,2,2,4,'3'],[18,13,2,4,'3'],
+    [22,1,1,17,'1'],[24,2,2,4,'3'],[24,14,2,3,'3']
+  ],[
+    obj('switch',7,5,'Распределитель убежища','shelter-power'),obj('terminal',18,9,'Пульт тоннельных ворот','crank'),
+    obj('door',22,9,'Тоннельные ворота'),obj('exit',25,9,'Шлюз в лабораторию'),
+    {...obj('log',4,11,'Письмо с платформы'),text:'«Раньше мы спускались сюда ждать поезда. Теперь ждём, когда погаснет небо». На полях: распределитель в северной комнате.'},
+    {...obj('log',13,5,'Журнал дежурного'),text:'«ИВА хранит не карту. Она хранит последние сообщения людей. С-17 связан с лабораторией Предела». '},
+    obj('crate',8,11,'Склад убежища'),obj('med',14,11,'Аптечка'),arm('pistol',6,9),ammo('pistol',11,9,40),obj('med',24,11,'Аптечка'),
+    obj('shade',16,3),obj('shade',16,14),obj('drone',20,7),obj('warden',24,7),obj('drone',24,12),obj('carrier',17,9,'Небесный дозор')
+  ]),
+  district('Лаборатория Предела','В вентиляции слышны обрывки голосов. ИВА за переборкой; нужен ключ из поста наблюдения, чтобы осушить камеру.',28,21,[2,3],[
+    [9,6,12,5,'~'],[13,6,2,5,'='],[3,7,3,4,'2'],[5,2,2,3,'2'],[11,2,2,2,'5'],
+    [18,2,3,2,'5'],[23,4,3,2,'4'],[1,13,26,1,'2'],[4,15,4,3,'5'],[14,15,2,4,'2'],[20,16,2,3,'4']
+  ],[
+    obj('crate',8,3,'Контейнер ключа','fuse'),obj('generator',22,9,'Пульт изоляции камеры','pump'),obj('door',12,13,'Переборка Предела'),
+    obj('loot',10,16,'Архивный дрон ИВА','rescue'),obj('exit',24,17,'Промышленный лифт'),
+    {...obj('log',2,5,'Протокол испытаний'),text:'«Никакой портал не открывался. Предел лишь заставил пространство повторять чужие секунды. Перекройте камеру; мостки сухие». '},
+    {...obj('log',17,12,'Последний образец'),text:'«Архив ИВА переносит память станции. Помощь с поверхности отозвана. Единственный подъёмник ведёт на промышленный разлом». '},
+    arm('carbine',4,3),ammo('carbine',10,5,45),ammo('pistol',22,8,20),ammo('carbine',18,17,35),
+    obj('warden',16,11),obj('shade',16,4),obj('drone',24,11),obj('shade',9,18),obj('brute',23,16),obj('drone',24,19),
+    ammo('carbine',13,9,30),obj('med',12,15,'Аптечка'),obj('med',22,17,'Аптечка'),obj('carrier',20,11,'Небесный дозор'),
+    obj('hazard',14,9,'Аномалия камеры')
+  ]),
+  district('Разлом промзоны','Наверху ничего не осталось целым. ИВА слышит старый грузовой подъёмник. Запустите тягу, вызовите кабину и уходите.',30,21,[3,10],[
+    [2,9,27,3,'='],[1,3,28,1,'~'],[1,17,28,1,'~'],[6,3,2,1,'='],[21,17,2,1,'='],
+    [8,5,3,3,'5'],[15,4,5,3,'4'],[8,14,4,2,'5'],[14,13,2,3,'5'],[19,13,3,3,'4'],
+    [13,8,1,1,'5'],[13,12,1,1,'5'],[23,5,2,3,'3'],[26,1,1,19,'3']
+  ],[
+    obj('generator',7,12,'Пульт тяги подъёмника','traction'),obj('beacon',13,10,'Аварийный маяк ИВА','beacon'),
+    obj('switch',22,10,'Резервная линия','boost'),obj('door',26,10,'Люк кабины'),obj('exit',28,10,'Грузовая кабина'),
+    {...obj('log',5,8,'Записка сменщика'),text:'«Кран обрывает свет, но кабина ещё ходит. Если в шахте гудит сирена, держитесь на площадке до открытия люка». '},
+    {...obj('log',24,8,'Терминал диспетчера'),text:'«ИВА, если слышишь: уводи их. Мы оставили питание на резервной линии». '},
+    obj('med',23,12,'Аптечка'),obj('crate',5,13,'Неповреждённый ящик'),obj('hazard',15,10,'Разлом'),obj('hazard',20,10,'Эхо'),
+    arm('carbine',5,10),ammo('carbine',12,10,85),ammo('carbine',22,11,40),ammo('pistol',11,12,30),
+    obj('med',11,7,'Аптечка'),obj('med',24,10,'Аптечка'),
+    obj('boss',20,7),obj('drone',17,16),obj('warden',13,6),obj('brute',18,11),obj('shade',12,13),obj('drone',24,8),obj('shade',24,15),obj('warden',28,13),obj('carrier',15,10,'Небесный дозор')
+  ])
 ];
 const enemies={shade:[45,2.25,1.05,.38,18,1.2],warden:[92,1.24,5.1,.78,20,1.85],drone:[42,2.05,4.5,.55,14,1.55],brute:[125,1.5,3.4,.85,32,2.1],boss:[185,1.5,5.3,1.1,30,1.9]};
 // Static arcade encounter markers. No dynamic routing or real-world targeting systems.
-const landingPads=[[[13,9,'shade'],[15,7,'drone']],[[12,5,'warden'],[18,5,'drone'],[18,4,'shade']],[[15,8,'drone'],[16,9,'brute'],[18,10,'warden']]];
+const landingPads=[[[17,11,'shade'],[20,9,'drone']],[[20,12,'warden'],[23,10,'drone'],[23,8,'shade']],[[17,9,'drone'],[19,10,'brute'],[22,9,'warden']]];
 const guardVariant={warden:'needle',drone:'burst',boss:'flare',brute:'flare'};
 function entityState(o,i) {
     const h=o.type==='carrier'?95:enemies[o.type]?.[0]||1;
@@ -129,22 +145,33 @@ export class Game {
     if(!carry||!this.loadout){this.loadout=initialLoadout();this.weaponId='pistol';}
     this.player.weapon=this.weaponId;
     this.reloadTime=0;this.reloadTotal=0;this.cores=0;
-    this.required = [1,3,2][stage-1];
+    this.required=[2,3,3][stage-1];
     this.mapRevision=(this.mapRevision||0)+1;
     this.hold=0; this.footDistance=0; this.hasFuse=false; this.rescued=stage>2;
     this.actors=entities.filter(e=>this.isHostile(e));
     this.carrier=entities.find(e=>e.type==='carrier');this.alarm={state:'patrol',remaining:0,waves:0,spawned:0,sector:stage};
     this.interactives=entities.filter(e=>actionNames[e.type]);
-    this.viewRevision=0; this.effects=[];this.enemyZones=[];
+    this.viewRevision=0;this.effects=[];this.enemyZones=[];
+    this.environment={power:stage===1?.68:stage===2?.82:.63,blackout:false,anomalyPhase:'idle',anomalyRemaining:0,shake:0,stageTag:['shelter','annex','fracture'][stage-1],blackoutTriggered:false,machinery:0};
     this.stageTime=0;this.pulseCooldown=0;
     this.flowKey = -1; this.flow = null;
     this.near = null; this.prompt = '';
     this.notify(briefing, 5.5);
     this.setObjective();
+    this.checkpoint={stage,stageName:name,score:this.score,elapsed:this.elapsed,time:this.time,stagesCleared:this.stagesCleared,
+      hp:this.player.hp,weaponId:this.weaponId,loadout:JSON.parse(JSON.stringify(this.loadout))};
+  }
+  restartCheckpoint(){
+    if(!this.checkpoint)return this.start();
+    const c=this.checkpoint;
+    this.time=c.time;this.elapsed=c.elapsed;this.score=c.score;this.stagesCleared=c.stagesCleared;
+    this.loadout=JSON.parse(JSON.stringify(c.loadout));this.weaponId=c.weaponId;
+    this.setup(c.stage,{hp:Math.max(0,c.hp-32)});this.player.hp=c.hp;this.checkpoint=c;this.status='playing';
+    this.emit('checkpoint',{x:this.player.x,y:this.player.y,stage:c.stage,restored:true});return true;
   }
   start() {
     this.time = 0; this.elapsed = 0; this.score = 0; this.stagesCleared = 0;
-    this.setup(1); this.status = 'playing'; this.emit('start');
+    this.setup(1);this.status='playing';this.emit('start');this.emit('checkpoint',{x:this.player.x,y:this.player.y,stage:1});
     return true;
   }
   restart() { return this.start(); }
@@ -185,9 +212,9 @@ export class Game {
   }
   setObjective() {
     const find=k=>this.entities.find(e=>e.id===k||e.type===k);
-    const cue=this.stage===1 ? [['crank','Откройте ворота пультом у рельсов'],['exit','Пройдите через ворота к лифту']] :
-      this.stage===2 ? [['fuse','Возьмите плавкий ключ из аварийного шкафа'],['pump','Вставьте ключ в насос у мостков'],['rescue','Заберите дрона за переборкой'],['exit','Доставьте дрона к подъёмнику']] :
-      [['beacon','Установите дрона на маяк в центре'],['boost','Дождитесь кабины; резерв справа ускорит подачу'],['exit','Кабина прибыла: войдите в открытый люк']];
+    const cue=this.stage===1?[['shelter-power','Восстановите свет в северной комнате'],['crank','Откройте тоннельные ворота с платформы'],['exit','Войдите в лабораторный шлюз']]:
+      this.stage===2?[['fuse','Найдите ключ в посту наблюдения'],['pump','Откройте сухую переборку пультом изоляции'],['rescue','Заберите архив ИВА из нижнего зала'],['exit','Доставьте ИВА к промышленному лифту']]:
+      [['traction','Запустите тягу грузового подъёмника'],['beacon','Подайте сигнал маяком ИВА'],['boost','Дождитесь кабины. Резерв справа ускорит подъём'],['exit','Войдите в прибывшую грузовую кабину']];
     this.waypoint=find(cue[this.cores][0]);this.objective=cue[this.cores][1];
   }
   get questDetails(){
@@ -273,7 +300,7 @@ export class Game {
   }
   updatePrompt(){
     const e=this.nearest();this.near=e?.type||null;
-    this.prompt=e?(e.id==='fuse'?'Взять плавкий ключ':e.type==='exit'?(this.security?'Сначала устраните десант':this.stage===3?'Войти в эвакуационную кабину':'Войти в подъёмник'):actionNames[e.type]):'';
+    this.prompt=e?(e.id==='shelter-power'?'Восстановить свет':e.id==='traction'?'Запустить тягу':e.id==='fuse'?'Взять плавкий ключ':e.type==='exit'?(this.security?'Сначала устраните десант':this.stage===3?'Войти в эвакуационную кабину':'Войти в подъёмник'):actionNames[e.type]):'';
   }
   openGate(){
     const e=this.entities.find(o=>o.type==='door');
@@ -305,28 +332,43 @@ export class Game {
     if(!e){this.notify(this.objective,1.6);return false;}
     const d={x:e.x,y:e.y,type:e.type};if(!this.reloadTime)this.toolState('interact');e.usedAt=this.time;this.emit('interact',d);
     if(e.type==='log'){
-      this.notify(['Билет № 73: «Последний рейс вниз. Ворота открываются вручную, пульт у рельсов».','Запись мастера: «Синяя вода под напряжением. До насоса можно дойти по любому мостику».','Эфир: «Резервная линия справа сократит время подачи кабины вдвое».' ][this.stage-1],7);
+      this.notify(e.text||'Запись повреждена. Осталось только имя ИВА.',8);
       if(!e.active)this.score+=35;e.active=true;this.emit('log',d);return true;
     }
     if(e.type==='crate')return this.openCrate(e);
     if(e.type==='terminal'){
-      e.active=true;this.emit('terminal',d);this.openGate();this.completeBeat(e,'Зубья привода зацепились. Ворота открылись: за ними лифт.');this.updatePrompt();return true;
+      if(this.stage===1&&this.cores!==1){this.notify('Без света пульт не отвечает. Сначала восстановите питание.');this.emit('blocked',d);return false;}
+      e.active=true;this.emit('terminal',d);this.openGate();this.environment.machinery=1;
+      this.emit('machinery',{...d,stage:this.stage,phase:'gate'});
+      this.completeBeat(e,'Привод гудит. Ворота медленно разошлись: впереди лабораторный шлюз.');this.updatePrompt();return true;
     }
     if(e.type==='generator'){
+      if(e.id==='traction'){
+        if(this.cores!==0)return false;e.active=true;this.environment.power=1;this.environment.machinery=1;
+        this.emit('machinery',{...d,stage:this.stage,phase:'traction'});
+        this.completeBeat(e,'Тяга включена. Теперь маяк ИВА может вызвать кабину.');this.updatePrompt();return true;
+      }
       if(!this.hasFuse){this.notify('Пустое гнездо: нужен ключ из аварийного шкафа.');this.emit('blocked',d);return false;}
       this.hasFuse=false;e.active=true;
       this.map=this.map.map(r=>r.replace(/~/g,'='));
-      this.openGate();this.emit('generator',d);this.completeBeat(e,'Вода ушла, переборка поднялась. За ней мигает ремонтный дрон.');this.updatePrompt();return true;
+      this.openGate();this.environment.power=1;this.environment.machinery=1;this.emit('generator',d);this.emit('machinery',{...d,stage:this.stage,phase:'isolate'});this.completeBeat(e,'Камера осушена; свет вернулся. За переборкой пульсирует архив ИВА.');this.updatePrompt();return true;
     }
     if(e.type==='loot'){
       if(this.cores!==2){this.notify('Сначала откачайте воду.');return false;}
-      e.alive=false;this.rescued=true;this.emit('loot',d);this.completeBeat(e,'ИВА с вами. Несите дрона к подъёмнику.');this.updatePrompt();return true;
+      e.alive=false;this.rescued=true;this.emit('loot',d);this.completeBeat(e,'ИВА хранит голоса пропавших. Несите архив к промышленному лифту.');this.updatePrompt();return true;
     }
     if(e.type==='beacon'){
-      e.active=true;this.hold=12;this.emit('beacon',d);this.completeBeat(e,'Маяк ответил! До кабины 12 секунд. Можно подключить резерв.');this.updatePrompt();return true;
+      if(this.cores!==1){this.notify('Маяк ждёт тягу подъёмника.');return false;}
+      e.active=true;this.hold=15;this.emit('beacon',d);this.completeBeat(e,'Маяк ответил! До кабины 15 секунд. Можно подключить резерв.');this.updatePrompt();return true;
     }
     if(e.type==='switch'){
-      if(this.cores!==1){this.notify(this.cores===0?'Нет сигнала: сначала включите маяк.':'Кабина уже здесь.');return false;}
+      if(e.id==='shelter-power'){
+        if(this.cores!==0)return false;e.active=true;
+        this.environment.blackout=false;this.environment.blackoutTriggered=true;this.environment.power=1;
+        this.environment.shake=.33;this.emit('power-restore',{...d,stage:this.stage});
+        this.completeBeat(e,'Свет пошёл по тоннелю. Пульт ворот снова работает.');this.updatePrompt();return true;
+      }
+      if(this.cores!==2){this.notify(this.cores<2?'Нет сигнала: сначала включите маяк.':'Кабина уже здесь.');return false;}
       e.active=true;this.hold=Math.max(.15,this.hold*.45);
       this.notify('Резерв подключён. Подача кабины ускорена.');this.emit('terminal',d);
       this.waypoint=this.entities.find(o=>o.type==='door');
@@ -337,8 +379,8 @@ export class Game {
       if(this.security){this.notify('Выход заблокирован: '+this.securityText+'.',2.8);this.emit('blocked',d);return false;}
       this.stagesCleared++;this.score+=400;
       if(this.stage===LEVELS.length){this.status='victory';this.prompt='';this.waypoint=null;this.objective='Эвакуация завершена';
-        this.notify('ИВА включает свет. Где-то внизу снова идёт первый трамвай.',60);this.emit('victory',d);}
-      else {this.setup(this.stage+1,p);this.emit('stage',{stage:this.stage,x:this.player.x,y:this.player.y});}
+        this.notify('Кабина выныривает из разлома. В эфире — голоса людей С-17. Предел умолкает.',60);this.emit('victory',d);}
+      else {this.setup(this.stage+1,p);this.emit('stage',{stage:this.stage,x:this.player.x,y:this.player.y});this.emit('checkpoint',{stage:this.stage,x:this.player.x,y:this.player.y});}
       return true;
     }
     return false;
@@ -445,10 +487,32 @@ export class Game {
       this.notify('Оператор не отвечает.',60); this.emit('dead');
     }
   }
+  updateEnvironment(dt){
+    const env=this.environment,p=this.player,emit=(name,phase)=>this.emit(name,{x:p.x,y:p.y,type:'environment',stage:this.stage,phase});
+    env.shake=Math.max(0,env.shake-dt*.9);
+    env.machinery=Math.max(0,env.machinery-dt*.55);
+    if(this.stage===1){
+      if(!env.blackoutTriggered&&p.x>4.5){env.blackoutTriggered=true;env.blackout=true;env.power=.18;env.shake=.7;
+        this.notify('Свет погас. Резервный распределитель в северной комнате.',3.2);emit('blackout','loss');}
+      return;
+    }
+    // Entirely fictional, ambient periodic distortion. No physical hazard or damage here.
+    const cycle=this.stage===2?10:8.5,phase=this.stageTime%cycle;
+    const warning=this.stage===2?7.2:5.4,active=warning+1.35,finish=active+.60;
+    const next=phase>=warning&&phase<active?'warning':phase>=active&&phase<finish?'active':'idle';
+    if(next!==env.anomalyPhase){
+      env.anomalyPhase=next;
+      if(next==='warning'){env.shake=.18;emit('anomaly-warning','warning');}
+      if(next==='active'){env.shake=.85;emit('anomaly-pulse','active');}
+    }
+    env.anomalyRemaining=next==='warning'?active-phase:next==='active'?finish-phase:0;
+    const base=this.stage===2?(this.cores>=2?1:.82):(this.cores>=1?1:.63);
+    env.power=next==='active'?base*.32:next==='warning'?base*.76:base;
+  }
   tick(dt, input = {}) {
     if (this.status !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
     dt = Math.min(dt,.075);
-    this.time += dt; this.elapsed += dt; this.stageTime += dt;
+    this.time+=dt;this.elapsed+=dt;this.stageTime+=dt;this.updateEnvironment(dt);
     if (this.time >= this.messageUntil) this.message = '';
     const p = this.player;
     this.pulseCooldown = Math.max(0,this.pulseCooldown-dt);
@@ -511,7 +575,7 @@ export class Game {
     if(this.status!=='playing')return;
     if(this.hold>0){
       this.hold=Math.max(0,this.hold-dt);
-      if(!this.hold){const b=this.entities.find(o=>o.type==='beacon');this.openGate();this.completeBeat(b,'Кабина у восточного люка. ИВА ждёт вас внутри.');}
+      if(!this.hold){const b=this.entities.find(o=>o.type==='beacon');this.openGate();this.environment.machinery=1;this.emit('machinery',{x:b.x,y:b.y,stage:this.stage,phase:'arrival'});this.completeBeat(b,'Кабина у восточного люка. Архив ИВА готов к эвакуации.');}
     }
     for(let i=this.enemyZones.length-1;i>=0;i--){
       const z=this.enemyZones[i];z.remaining-=dt;
@@ -540,8 +604,8 @@ export class Game {
         if (this.status !== 'playing') break;
       } else if((e.type==='weapon'||e.type==='ammo') && distance(p,e)<.9){this.collectGear(e);
       } else if(e.type==='hazard') {
-        e.active=this.stageTime%3.5<.85;e.charge=this.stageTime%3.5>2.8?.5:0;
-        if(e.active && distance(p,e)<.77) this.hurt(8);
+        e.active=this.environment.anomalyPhase==='active';e.charge=this.environment.anomalyPhase==='warning'?this.environment.anomalyRemaining:0;
+        if(e.active&&distance(p,e)<1.1)this.environment.shake=Math.max(this.environment.shake,.28);
       } else if(e.type==='med'&&distance(p,e)<.54){
         if(p.hp>=99)continue;
         p.hp=Math.min(100,p.hp+34);
