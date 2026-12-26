@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEON VEIL V8 • Осмотр снаряжения</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEON VEIL 1.0 • Осмотр снаряжения</title>
 <style>
 :root{color-scheme:dark;font-family:ui-monospace,Consolas,monospace;color:#e3dfd4;background:#101211}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px}
@@ -11,13 +11,13 @@ a{color:#b6c8b8;text-decoration:none}h1{font:900 clamp(28px,6vw,55px)/1 system-u
 button{font:inherit;font-size:12px;font-weight:bold;border:1px solid #59635c;background:#262b28;color:#e3dfd4;padding:10px 12px;cursor:pointer}button[aria-pressed=true],button:hover{border-color:#9ac3ad;color:#cce6d6;background:#333e38}
 small{color:#969e93;display:block;margin-top:12px;font-size:11px}
 </style></head>
-<body><main><header><span>DARKLINE // NEON VEIL · NV–08</span><a href="./play-v08.html">← В игру</a></header><section>
+<body><main><header><span>DARKLINE // NEON VEIL · NV–1.0</span><a href="./play-1.0.html">← В игру</a></header><section>
 <h1>Осмотр снаряжения</h1><p>Визуальные позы, текстуры рук и анимации. Два игровых предмета доступны для просмотра. Клавиши 1, 2 или Q.</p>
 <div id="stage"><canvas id="model" aria-label="Игровая модель"></canvas><span id="label">VEIL-9</span></div>
 <div class="controls"><button data-weapon="pistol" aria-pressed="true" aria-label="VEIL-9">VEIL-9</button><button data-weapon="carbine" aria-pressed="false" aria-label="ARC-4">ARC-4</button><button id="gesture">Перезарядка</button><button id="walk" aria-pressed="false">Бег</button><button id="flash">Эффект выстрела</button></div>
 <small id="status">Загружаю кадры…</small></section></main>
 <script type="module">
-import {Viewmodel} from './viewmodel.js?v=0.8.0';
+import {Viewmodel} from './viewmodel.js?v=1.0.0';
 const canvas=document.getElementById('model'),model=new Viewmodel(canvas);
 const names={pistol:'VEIL-9',carbine:'ARC-4'};
 const player={angle:0,moving:0,stride:0,strafe:0,sprinting:false,tool:{state:'idle',progress:1}};

@@ -27,11 +27,22 @@ export const LEVELS=[
     [22,1,1,17,'1'],[24,2,2,4,'3'],[24,14,2,3,'3']
   ],[
     obj('switch',7,5,'Распределитель убежища','shelter-power'),obj('terminal',18,9,'Пульт тоннельных ворот','crank'),
-    obj('door',22,9,'Тоннельные ворота'),obj('exit',25,9,'Шлюз в лабораторию'),
+    obj('door',22,9,'Тоннельные ворота','main-gate'),obj('door',10,6,'Служебная перемычка','service'),obj('exit',25,9,'Выход на Красную линию'),
     {...obj('log',4,11,'Письмо с платформы'),text:'«Раньше мы спускались сюда ждать поезда. Теперь ждём, когда погаснет небо». На полях: распределитель в северной комнате.'},
     {...obj('log',13,5,'Журнал дежурного'),text:'«ИВА хранит не карту. Она хранит последние сообщения людей. С-17 связан с лабораторией Предела». '},
     obj('crate',8,11,'Склад убежища'),obj('med',14,11,'Аптечка'),arm('pistol',6,9),ammo('pistol',11,9,40),obj('med',24,11,'Аптечка'),
     obj('shade',16,3),obj('shade',16,14),obj('drone',20,7),obj('warden',24,7),obj('drone',24,12),obj('carrier',17,9,'Небесный дозор')
+  ]),
+  district('Красная линия','Тоннель завален, но служебная линия ещё жива. На посту диспетчера должна остаться схема свободного пути.',32,19,[2,9],[
+    [1,8,30,3,'='],[3,2,3,3,'1'],[9,2,3,2,'3'],[5,12,5,3,'4'],[12,3,2,3,'4'],
+    [16,3,4,2,'1'],[14,13,4,3,'3'],[20,12,2,4,'4'],[23,1,1,17,'1'],[26,3,3,3,'3'],[25,14,3,2,'4']
+  ],[
+    {...obj('log',7,5,'Схема диспетчера','route-clue'),text:'«Путь А завален, путь В возвращает к убежищу. Единственный проход к Пределу — путь Б». Найдите пульт Б на платформе.'},
+    obj('terminal',12,8,'Путь А','route-a'),obj('terminal',15,8,'Путь Б','route-b'),obj('terminal',18,8,'Путь В','route-c'),
+    obj('door',23,9,'Перевод маршрута','main-gate'),obj('exit',28,9,'Станция Предел'),
+    {...obj('log',10,11,'Письмо машиниста'),text:'«Если станция погасла, не ждите состав. Переходите по служебной линии. ИВА услышит поезд, которого не было». '},
+    ammo('pistol',8,9,30),obj('med',13,11,'Аптечка'),obj('crate',19,11,'Склад транспортной службы'),
+    obj('shade',16,11),obj('drone',20,7),obj('warden',21,11),obj('shade',26,11),obj('drone',28,7),obj('carrier',18,9,'Небесный дозор')
   ]),
   district('Лаборатория Предела','В вентиляции слышны обрывки голосов. ИВА за переборкой; нужен ключ из поста наблюдения, чтобы осушить камеру.',28,21,[2,3],[
     [9,6,12,5,'~'],[13,6,2,5,'='],[3,7,3,4,'2'],[5,2,2,3,'2'],[11,2,2,2,'5'],
@@ -46,6 +57,20 @@ export const LEVELS=[
     ammo('carbine',13,9,30),obj('med',12,15,'Аптечка'),obj('med',22,17,'Аптечка'),obj('carrier',20,11,'Небесный дозор'),
     obj('hazard',14,9,'Аномалия камеры')
   ]),
+  district('Эхо комплекса','ИВА не может расшифровать сообщения: два резервных архива хранят разные части истории. Найдите их до запуска стабилизатора.',30,22,[2,10],[
+    [1,9,28,3,'='],[4,3,3,4,'2'],[11,1,1,5,'5'],[11,7,1,8,'5'],[11,16,1,5,'5'],
+    [14,3,4,3,'4'],[18,7,3,2,'2'],[15,13,2,4,'5'],[6,14,3,4,'4'],
+    [21,3,2,5,'3'],[24,1,1,20,'2'],[26,3,2,4,'4'],[26,15,2,3,'4']
+  ],[
+    {...obj('log',8,5,'Архив А · команда «Порог»','record-a'),text:'«Предел не связывался с другим миром. Аппаратура записала обычные голоса в замкнутой петле. Люди всё ещё в архиве». '},
+    {...obj('log',20,16,'Архив Б · команда «Тишина»','record-b'),text:'«Ошибка была в реконструкции времени. Остановить её можно, удерживая две записи в одном архиве. Стабилизатор на центральной площадке». '},
+    obj('generator',15,10,'Стабилизатор записей','stabilizer'),obj('door',11,10,'Служебная галерея','service'),
+    obj('door',24,10,'Шлюз комплекса','main-gate'),obj('exit',28,10,'Выход в промзону'),
+    {...obj('log',5,12,'Личный дневник'),text:'«Пытаюсь помнить настоящее. Каждый день одно и то же сообщение, но голос уже не мой». '},
+    ammo('carbine',7,10,45),ammo('pistol',17,11,30),obj('med',13,11,'Аптечка'),obj('med',22,15,'Аптечка'),
+    obj('crate',18,12,'Резерв комплексной службы'),obj('hazard',19,10,'Эхо записи'),
+    obj('shade',9,16),obj('drone',14,7),obj('warden',17,7),obj('brute',22,11),obj('shade',21,19),obj('drone',27,12),obj('carrier',19,10,'Небесный дозор')
+  ]),
   district('Разлом промзоны','Наверху ничего не осталось целым. ИВА слышит старый грузовой подъёмник. Запустите тягу, вызовите кабину и уходите.',30,21,[3,10],[
     [2,9,27,3,'='],[1,3,28,1,'~'],[1,17,28,1,'~'],[6,3,2,1,'='],[21,17,2,1,'='],
     [8,5,3,3,'5'],[15,4,5,3,'4'],[8,14,4,2,'5'],[14,13,2,3,'5'],[19,13,3,3,'4'],
@@ -59,11 +84,49 @@ export const LEVELS=[
     arm('carbine',5,10),ammo('carbine',12,10,85),ammo('carbine',22,11,40),ammo('pistol',11,12,30),
     obj('med',11,7,'Аптечка'),obj('med',24,10,'Аптечка'),
     obj('boss',20,7),obj('drone',17,16),obj('warden',13,6),obj('brute',18,11),obj('shade',12,13),obj('drone',24,8),obj('shade',24,15),obj('warden',28,13),obj('carrier',15,10,'Небесный дозор')
+  ]),
+  district('Последняя станция','Кабина вывела вас к последней станции. Передайте архив ИВА, переждите последнее эхо и уйдите к открытому выходу.',32,23,[3,11],[
+    [1,10,30,3,'='],[5,3,4,4,'1'],[10,4,2,3,'4'],[14,3,4,5,'5'],
+    [20,4,3,4,'3'],[10,15,3,4,'4'],[16,17,4,3,'5'],[20,14,3,3,'4'],
+    [26,1,1,21,'3'],[28,3,2,5,'4'],[28,16,2,4,'3']
+  ],[
+    obj('terminal',12,11,'Передатчик архива ИВА','transmit'),obj('beacon',18,15,'Укрытие от эха','final-shelter'),
+    obj('door',26,11,'Последний шлюз','main-gate'),obj('exit',29,11,'Открытая дорога'),
+    {...obj('log',7,8,'Открытая частота'),text:'«С-17 слышит вас. Не пытайтесь вернуть старый мир; просто донесите имена. Когда эхо стихнет, шлюз откроется». '},
+    {...obj('log',24,12,'Последнее сообщение'),text:'«Сегодня на частоте снова живые голоса. Мы ждём вас на другой стороне». '},
+    ammo('carbine',8,11,50),ammo('pistol',13,12,30),ammo('carbine',22,11,35),obj('med',14,12,'Аптечка'),obj('med',24,11,'Аптечка'),
+    obj('crate',7,14,'Последний запас'),obj('hazard',16,11,'Эхо частоты'),obj('hazard',22,13,'Последний разлом'),
+    obj('shade',10,9),obj('warden',19,9),obj('drone',22,10),obj('shade',15,15),obj('brute',24,13),obj('boss',24,8),obj('drone',29,13),
+    obj('carrier',19,11,'Небесный дозор')
   ])
 ];
 const enemies={shade:[45,2.25,1.05,.38,18,1.2],warden:[92,1.24,5.1,.78,20,1.85],drone:[42,2.05,4.5,.55,14,1.55],brute:[125,1.5,3.4,.85,32,2.1],boss:[185,1.5,5.3,1.1,30,1.9]};
 // Static arcade encounter markers. No dynamic routing or real-world targeting systems.
-const landingPads=[[[17,11,'shade'],[20,9,'drone']],[[20,12,'warden'],[23,10,'drone'],[23,8,'shade']],[[17,9,'drone'],[19,10,'brute'],[22,9,'warden']]];
+const landingPads=[[[17,11,'shade'],[20,9,'drone']],[[19,9,'shade'],[21,10,'drone']],[[20,12,'warden'],[23,10,'drone'],[23,8,'shade']],[[17,10,'drone'],[20,11,'warden'],[22,10,'shade']],[[17,9,'drone'],[19,10,'brute'],[22,9,'warden']],[[20,11,'warden'],[21,12,'drone'],[25,10,'brute']]];
+export const DIFFICULTIES=Object.freeze({easy:Object.freeze({name:'История',damage:.72,speed:.88,tempo:1.18,heal:42,startReserve:42,wave:2}),normal:Object.freeze({name:'Нормально',damage:1,speed:1,tempo:1,heal:32,startReserve:30,wave:3}),hard:Object.freeze({name:'Выживание',damage:1.18,speed:1.07,tempo:.90,heal:26,startReserve:26,wave:3})});
+export const SAVE_VERSION=1;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
+const keysExactly=(o,ks)=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===ks.length&&ks.every(k=>own(o,k));
+function validatedSave(input){
+  try{
+    if(typeof input==='string'){if(input.length>16000)return null;input=JSON.parse(input);}
+    const s=input;
+    if(!keysExactly(s,['version','difficulty','chapter','score','elapsed','stagesCleared','hp','weaponId','loadout'])||
+      s.version!==SAVE_VERSION||typeof s.difficulty!=='string'||!own(DIFFICULTIES,s.difficulty)||!Number.isInteger(s.chapter)||!finite(s.chapter,1,LEVELS.length)||
+      s.stagesCleared!==s.chapter-1||!Number.isInteger(s.score)||!finite(s.score,0,1e7)||!finite(s.elapsed,0,604800)||
+      !finite(s.hp,1,100)||typeof s.weaponId!=='string'||!own(WEAPONS,s.weaponId)||!keysExactly(s.loadout,['pistol','carbine']))return null;
+    for(const id of Object.keys(WEAPONS)){
+      const slot=s.loadout[id];
+      if(!keysExactly(slot,['owned','ammo','reserve'])||typeof slot.owned!=='boolean'||
+        !Number.isInteger(slot.ammo)||!finite(slot.ammo,0,WEAPONS[id].mag)||!Number.isInteger(slot.reserve)||!finite(slot.reserve,0,150)||
+        (!slot.owned&&slot.ammo!==0))return null;
+    }
+    if(!s.loadout.pistol.owned||!s.loadout[s.weaponId].owned)return null;
+    return {version:SAVE_VERSION,difficulty:s.difficulty,chapter:s.chapter,score:s.score,elapsed:s.elapsed,stagesCleared:s.stagesCleared,hp:s.hp,weaponId:s.weaponId,
+      loadout:{pistol:{...s.loadout.pistol},carbine:{...s.loadout.carbine}}};
+  }catch(_){return null;}
+}
 const guardVariant={warden:'needle',drone:'burst',boss:'flare',brute:'flare'};
 function entityState(o,i) {
     const h=o.type==='carrier'?95:enemies[o.type]?.[0]||1;
@@ -130,35 +193,35 @@ export class Game {
     this.score = 0;
     this.elapsed = 0;
     this.stagesCleared = 0;
-    this.onEvent = null;
+    this.onEvent=null;this.difficulty='normal';this.rules=DIFFICULTIES.normal;this.totalStages=LEVELS.length;
     this.setup(1);
   }
   setup(stage, carry = null) {
     const {map, entities, spawn, name, briefing} = loadLevel(stage-1);
-    this.stage = stage; this.stageName = name;
+    this.stage=stage;this.stageName=name;this.visualStage=Math.ceil(stage/2);this.stageTag=['shelter','redline','annex','echo','fracture','terminus'][stage-1];
     this.map = map; this.entities = entities;
     this.player = {
-      ...spawn, pitch:0, angle:0, hp:carry ? Math.min(100,carry.hp+32) : 100,
+      ...spawn, pitch:0, angle:0, hp:carry ? Math.min(100,carry.hp+this.rules.heal) : 100,
       energy:100,flash:0,hit:0,moving:0,dashing:0,sprinting:false,sprintBlocked:false,turn:0,strafe:0,stride:0,
       tool:{state:'idle',t:0,progress:1,kick:0,charge:1,heat:0,ready:true,contact:0},
     };
-    if(!carry||!this.loadout){this.loadout=initialLoadout();this.weaponId='pistol';}
+    if(!carry||!this.loadout){this.loadout=initialLoadout();this.loadout.pistol.reserve=this.rules.startReserve;this.weaponId='pistol';}
     this.player.weapon=this.weaponId;
     this.reloadTime=0;this.reloadTotal=0;this.cores=0;
-    this.required=[2,3,3][stage-1];
+    this.required=[2,2,3,3,3,3][stage-1];this.routeClue=false;this.records=[];
     this.mapRevision=(this.mapRevision||0)+1;
-    this.hold=0; this.footDistance=0; this.hasFuse=false; this.rescued=stage>2;
+    this.hold=0; this.footDistance=0; this.hasFuse=false; this.rescued=stage>3;
     this.actors=entities.filter(e=>this.isHostile(e));
     this.carrier=entities.find(e=>e.type==='carrier');this.alarm={state:'patrol',remaining:0,waves:0,spawned:0,sector:stage};
     this.interactives=entities.filter(e=>actionNames[e.type]);
     this.viewRevision=0;this.effects=[];this.enemyZones=[];
-    this.environment={power:stage===1?.68:stage===2?.82:.63,blackout:false,anomalyPhase:'idle',anomalyRemaining:0,shake:0,stageTag:['shelter','annex','fracture'][stage-1],blackoutTriggered:false,machinery:0};
+    this.environment={power:stage<=2?.68:stage<=4?.82:.63,blackout:false,anomalyPhase:'idle',anomalyRemaining:0,shake:0,stageTag:this.stageTag,visualStage:this.visualStage,blackoutTriggered:false,machinery:0};
     this.stageTime=0;this.pulseCooldown=0;
     this.flowKey = -1; this.flow = null;
     this.near = null; this.prompt = '';
     this.notify(briefing, 5.5);
     this.setObjective();
-    this.checkpoint={stage,stageName:name,score:this.score,elapsed:this.elapsed,time:this.time,stagesCleared:this.stagesCleared,
+    this.checkpoint={stage,stageName:name,difficulty:this.difficulty,score:this.score,elapsed:this.elapsed,time:this.time,stagesCleared:this.stagesCleared,
       hp:this.player.hp,weaponId:this.weaponId,loadout:JSON.parse(JSON.stringify(this.loadout))};
   }
   restartCheckpoint(){
@@ -166,8 +229,26 @@ export class Game {
     const c=this.checkpoint;
     this.time=c.time;this.elapsed=c.elapsed;this.score=c.score;this.stagesCleared=c.stagesCleared;
     this.loadout=JSON.parse(JSON.stringify(c.loadout));this.weaponId=c.weaponId;
-    this.setup(c.stage,{hp:Math.max(0,c.hp-32)});this.player.hp=c.hp;this.checkpoint=c;this.status='playing';
+    this.difficulty=c.difficulty||'normal';this.rules=DIFFICULTIES[this.difficulty];this.setup(c.stage,{hp:Math.max(0,c.hp-this.rules.heal)});this.player.hp=c.hp;this.checkpoint=c;this.status='playing';
     this.emit('checkpoint',{x:this.player.x,y:this.player.y,stage:c.stage,restored:true});return true;
+  }
+  setDifficulty(id){
+    if((this.status==='playing'||this.status==='paused')||!own(DIFFICULTIES,id))return false;
+    this.difficulty=id;this.rules=DIFFICULTIES[id];return true;
+  }
+  exportSave(){
+    if(!this.checkpoint||this.status==='menu'||this.status==='victory')return null;
+    const c=this.checkpoint;
+    return validatedSave({version:SAVE_VERSION,difficulty:c.difficulty,chapter:c.stage,score:c.score,elapsed:c.elapsed,stagesCleared:c.stagesCleared,
+      hp:c.hp,weaponId:c.weaponId,loadout:JSON.parse(JSON.stringify(c.loadout))});
+  }
+  importSave(payload){
+    const s=validatedSave(payload);if(!s)return false;
+    this.difficulty=s.difficulty;this.rules=DIFFICULTIES[s.difficulty];
+    this.time=this.elapsed=s.elapsed;this.score=s.score;this.stagesCleared=s.stagesCleared;
+    this.loadout=s.loadout;this.weaponId=s.weaponId;this.setup(s.chapter,{hp:Math.max(0,s.hp-this.rules.heal)});
+    this.player.hp=s.hp;this.checkpoint.hp=s.hp;this.status='playing';
+    this.emit('checkpoint',{x:this.player.x,y:this.player.y,stage:this.stage,restored:true,imported:true});return true;
   }
   start() {
     this.time = 0; this.elapsed = 0; this.score = 0; this.stagesCleared = 0;
@@ -212,9 +293,15 @@ export class Game {
   }
   setObjective() {
     const find=k=>this.entities.find(e=>e.id===k||e.type===k);
-    const cue=this.stage===1?[['shelter-power','Восстановите свет в северной комнате'],['crank','Откройте тоннельные ворота с платформы'],['exit','Войдите в лабораторный шлюз']]:
-      this.stage===2?[['fuse','Найдите ключ в посту наблюдения'],['pump','Откройте сухую переборку пультом изоляции'],['rescue','Заберите архив ИВА из нижнего зала'],['exit','Доставьте ИВА к промышленному лифту']]:
-      [['traction','Запустите тягу грузового подъёмника'],['beacon','Подайте сигнал маяком ИВА'],['boost','Дождитесь кабины. Резерв справа ускорит подъём'],['exit','Войдите в прибывшую грузовую кабину']];
+    let cue;
+    switch(this.stage){
+      case 1:cue=[['shelter-power','Восстановите свет в северной комнате'],['crank','Откройте тоннельные ворота с платформы'],['exit','Выйдите на Красную линию']];break;
+      case 2:cue=[['route-clue','Найдите диспетчерскую схему свободного пути'],['route-b','Выберите свободный путь по схеме диспетчера'],['exit','Пройдите через открытый маршрут']];break;
+      case 3:cue=[['fuse','Найдите ключ в посту наблюдения'],['pump','Откройте сухую переборку пультом изоляции'],['rescue','Заберите архив ИВА из нижнего зала'],['exit','Доставьте ИВА к комплексу Эхо']];break;
+      case 4:cue=[[this.records.includes('record-a')?'record-b':'record-a','Восстановите первый резервный архив'],[this.records.includes('record-a')?'record-b':'record-a','Восстановите второй резервный архив'],['stabilizer','Объедините обе записи в стабилизаторе'],['exit','Выйдите из комплекса Эхо']];break;
+      case 5:cue=[['traction','Запустите тягу грузового подъёмника'],['beacon','Подайте сигнал маяком ИВА'],['boost','Дождитесь кабины. Резерв справа ускорит подъём'],['exit','Войдите в прибывшую грузовую кабину']];break;
+      default:cue=[['transmit','Передайте архив ИВА на открытой частоте'],['final-shelter','Доберитесь до укрытия от последнего эха'],['final-shelter','Переждите последнее эхо и дождитесь шлюза'],['exit','Войдите в открытый последний шлюз']];
+    }
     this.waypoint=find(cue[this.cores][0]);this.objective=cue[this.cores][1];
   }
   get questDetails(){
@@ -264,7 +351,7 @@ export class Game {
       if(elapsed>=1.55){
         this.carrierState(e,'drop');e.charge=0;
         this.alarm.waves++;this.alarm.remaining=.85;
-        for(const [x,y,type] of landingPads[this.stage-1]){
+        for(const [x,y,type] of landingPads[this.stage-1].slice(0,this.rules.wave)){
           const actor=entityState(obj(type,x,y,'Десант'),this.entities.length);
           actor.spawnFromCarrier=true;actor.spawnAt=actor.spawnedAt=this.time;actor.spawnHeight=1.5;
           actor.cooldown=1.2;actor.alert=4;actor.anim='idle';
@@ -300,10 +387,10 @@ export class Game {
   }
   updatePrompt(){
     const e=this.nearest();this.near=e?.type||null;
-    this.prompt=e?(e.id==='shelter-power'?'Восстановить свет':e.id==='traction'?'Запустить тягу':e.id==='fuse'?'Взять плавкий ключ':e.type==='exit'?(this.security?'Сначала устраните десант':this.stage===3?'Войти в эвакуационную кабину':'Войти в подъёмник'):actionNames[e.type]):'';
+    this.prompt=e?(e.id==='shelter-power'?'Восстановить свет':e.id==='traction'?'Запустить тягу':e.id==='fuse'?'Взять плавкий ключ':e.type==='exit'?(this.security?'Сначала устраните десант':this.stage>=5?'Войти в эвакуационную кабину':'Войти в подъёмник'):actionNames[e.type]):'';
   }
-  openGate(){
-    const e=this.entities.find(o=>o.type==='door');
+  openGate(id='main-gate'){
+    const e=this.entities.find(o=>o.type==='door'&&o.id===id)|| (id==='main-gate'?this.entities.find(o=>o.type==='door'&&o.id!=='service'):null);
     if(!e||e.active)return;
     const x=e.x|0,y=e.y|0,r=this.map[y];
     this.map[y]=r.slice(0,x)+'.'+r.slice(x+1);
@@ -333,16 +420,35 @@ export class Game {
     const d={x:e.x,y:e.y,type:e.type};if(!this.reloadTime)this.toolState('interact');e.usedAt=this.time;this.emit('interact',d);
     if(e.type==='log'){
       this.notify(e.text||'Запись повреждена. Осталось только имя ИВА.',8);
-      if(!e.active)this.score+=35;e.active=true;this.emit('log',d);return true;
+      if(!e.active)this.score+=35;e.active=true;this.emit('log',d);
+      if(e.id==='route-clue'&&!this.routeClue){this.routeClue=true;this.emit('route-clue',{...d,stage:this.stage});this.completeBeat(e,e.text);}
+      if(e.id.startsWith('record-')&&!this.records.includes(e.id)){this.records.push(e.id);this.emit('record-recover',{...d,stage:this.stage,count:this.records.length});this.completeBeat(e,e.text);}
+      return true;
     }
     if(e.type==='crate')return this.openCrate(e);
     if(e.type==='terminal'){
+      if(e.id.startsWith('route-')){
+        if(!this.routeClue){this.notify('Нужна схема диспетчера. Ищите запись в северной комнате.');return false;}
+        if(e.id!=='route-b'){this.notify(e.id==='route-a'?'Путь А завален. Сверьте схему.':'Путь В замкнут на убежище. Сверьте схему.');this.emit('route-wrong',{...d,stage:this.stage});return false;}
+        e.active=true;this.openGate();this.environment.machinery=1;this.emit('route-correct',{...d,stage:this.stage});this.emit('machinery',{...d,stage:this.stage,phase:'route'});
+        this.completeBeat(e,'Свободный путь Б открыт. Перейдите на станцию Предел.');this.updatePrompt();return true;
+      }
+      if(e.id==='transmit'){
+        if(this.cores!==0)return false;e.active=true;this.environment.machinery=1;
+        this.emit('archive-transmit',{...d,stage:this.stage});this.completeBeat(e,'Архив ИВА передан. Последнее эхо приближается — доберитесь до отмеченного укрытия.');this.updatePrompt();return true;
+      }
       if(this.stage===1&&this.cores!==1){this.notify('Без света пульт не отвечает. Сначала восстановите питание.');this.emit('blocked',d);return false;}
       e.active=true;this.emit('terminal',d);this.openGate();this.environment.machinery=1;
       this.emit('machinery',{...d,stage:this.stage,phase:'gate'});
       this.completeBeat(e,'Привод гудит. Ворота медленно разошлись: впереди лабораторный шлюз.');this.updatePrompt();return true;
     }
     if(e.type==='generator'){
+      if(e.id==='stabilizer'){
+        if(this.records.length!==2){this.notify('Стабилизатор ждёт обе записи А и Б.');return false;}
+        e.active=true;this.environment.machinery=1;this.environment.power=1;this.openGate('service');this.openGate();
+        this.emit('machinery',{...d,stage:this.stage,phase:'stabilize'});
+        this.completeBeat(e,'Записи согласованы. Служебная галерея раскрылась, выход в промзону открыт.');this.updatePrompt();return true;
+      }
       if(e.id==='traction'){
         if(this.cores!==0)return false;e.active=true;this.environment.power=1;this.environment.machinery=1;
         this.emit('machinery',{...d,stage:this.stage,phase:'traction'});
@@ -358,6 +464,10 @@ export class Game {
       e.alive=false;this.rescued=true;this.emit('loot',d);this.completeBeat(e,'ИВА хранит голоса пропавших. Несите архив к промышленному лифту.');this.updatePrompt();return true;
     }
     if(e.type==='beacon'){
+      if(e.id==='final-shelter'){
+        if(this.cores===1)return this.enterShelter(e);
+        this.notify(this.cores===0?'Сначала передайте архив ИВА.':'Дождитесь открытия шлюза.');return false;
+      }
       if(this.cores!==1){this.notify('Маяк ждёт тягу подъёмника.');return false;}
       e.active=true;this.hold=15;this.emit('beacon',d);this.completeBeat(e,'Маяк ответил! До кабины 15 секунд. Можно подключить резерв.');this.updatePrompt();return true;
     }
@@ -365,7 +475,7 @@ export class Game {
       if(e.id==='shelter-power'){
         if(this.cores!==0)return false;e.active=true;
         this.environment.blackout=false;this.environment.blackoutTriggered=true;this.environment.power=1;
-        this.environment.shake=.33;this.emit('power-restore',{...d,stage:this.stage});
+        this.environment.shake=.33;this.emit('power-restore',{...d,stage:this.stage});this.openGate('service');this.emit('machinery',{...d,stage:this.stage,phase:'bypass'});
         this.completeBeat(e,'Свет пошёл по тоннелю. Пульт ворот снова работает.');this.updatePrompt();return true;
       }
       if(this.cores!==2){this.notify(this.cores<2?'Нет сигнала: сначала включите маяк.':'Кабина уже здесь.');return false;}
@@ -379,7 +489,7 @@ export class Game {
       if(this.security){this.notify('Выход заблокирован: '+this.securityText+'.',2.8);this.emit('blocked',d);return false;}
       this.stagesCleared++;this.score+=400;
       if(this.stage===LEVELS.length){this.status='victory';this.prompt='';this.waypoint=null;this.objective='Эвакуация завершена';
-        this.notify('Кабина выныривает из разлома. В эфире — голоса людей С-17. Предел умолкает.',60);this.emit('victory',d);}
+        this.notify('За шлюзом впервые не повторяется ни один голос. ИВА передаёт имена С-17. Вы дошли до открытой дороги.',60);this.emit('victory',d);}
       else {this.setup(this.stage+1,p);this.emit('stage',{stage:this.stage,x:this.player.x,y:this.player.y});this.emit('checkpoint',{stage:this.stage,x:this.player.x,y:this.player.y});}
       return true;
     }
@@ -427,7 +537,7 @@ export class Game {
     const p=this.player,w=this.weapon,slot=this.loadout[this.weaponId];
     if(slot.ammo===0){
       if(this.reload())return false;
-      this.notify('Нет боезапаса. Выберите другое оружие (колесо / Q).',1.2);
+      this.notify('Нет боезапаса. Выберите другое оружие, найдите запас или начните с контрольной точки.',1.2);
       this.toolState('empty');this.pulseCooldown=.22;p.tool.ready=false;
       this.emit('dry',{weaponId:this.weaponId,x:p.x,y:p.y});return false;
     }
@@ -487,6 +597,12 @@ export class Game {
       this.notify('Оператор не отвечает.',60); this.emit('dead');
     }
   }
+  enterShelter(e){
+    if(this.stage!==6||this.cores!==1||e.active)return false;
+    e.active=true;this.hold=10;this.environment.shake=.45;
+    this.emit('shelter-enter',{x:e.x,y:e.y,type:e.type,stage:this.stage});
+    this.completeBeat(e,'Дождитесь окончания эха. Шлюз откроется через 10 секунд.');this.updatePrompt();return true;
+  }
   updateEnvironment(dt){
     const env=this.environment,p=this.player,emit=(name,phase)=>this.emit(name,{x:p.x,y:p.y,type:'environment',stage:this.stage,phase});
     env.shake=Math.max(0,env.shake-dt*.9);
@@ -497,8 +613,8 @@ export class Game {
       return;
     }
     // Entirely fictional, ambient periodic distortion. No physical hazard or damage here.
-    const cycle=this.stage===2?10:8.5,phase=this.stageTime%cycle;
-    const warning=this.stage===2?7.2:5.4,active=warning+1.35,finish=active+.60;
+    const cycle=this.visualStage===2?10:this.stage===6?7.8:8.5,phase=this.stageTime%cycle;
+    const warning=this.visualStage===2?7.2:5.4,active=warning+1.35,finish=active+.60;
     const next=phase>=warning&&phase<active?'warning':phase>=active&&phase<finish?'active':'idle';
     if(next!==env.anomalyPhase){
       env.anomalyPhase=next;
@@ -506,7 +622,7 @@ export class Game {
       if(next==='active'){env.shake=.85;emit('anomaly-pulse','active');}
     }
     env.anomalyRemaining=next==='warning'?active-phase:next==='active'?finish-phase:0;
-    const base=this.stage===2?(this.cores>=2?1:.82):(this.cores>=1?1:.63);
+    const base=this.visualStage===2?(this.cores>=2?1:.82):(this.cores>=1?1:.63);
     env.power=next==='active'?base*.32:next==='warning'?base*.76:base;
   }
   tick(dt, input = {}) {
@@ -571,11 +687,12 @@ export class Game {
     if(this.footDistance>=1.14){
       this.footDistance%=1.14;this.emit('step',{x:p.x,y:p.y,surface:this.map[p.y|0][p.x|0]});
     }
-    if(this.stage===2 && this.map[p.y|0][p.x|0]==='~' && Math.floor(this.stageTime*1.4)!==Math.floor((this.stageTime-dt)*1.4)) this.hurt(5);
+    if(this.stage===3 && this.map[p.y|0][p.x|0]==='~' && Math.floor(this.stageTime*1.4)!==Math.floor((this.stageTime-dt)*1.4)) this.hurt(5);
     if(this.status!=='playing')return;
+    if(this.stage===6&&this.cores===1){const e=this.entities.find(o=>o.id==='final-shelter');if(e&&distance(p,e)<1.25)this.enterShelter(e);}
     if(this.hold>0){
       this.hold=Math.max(0,this.hold-dt);
-      if(!this.hold){const b=this.entities.find(o=>o.type==='beacon');this.openGate();this.environment.machinery=1;this.emit('machinery',{x:b.x,y:b.y,stage:this.stage,phase:'arrival'});this.completeBeat(b,'Кабина у восточного люка. Архив ИВА готов к эвакуации.');}
+      if(!this.hold){const b=this.entities.find(o=>o.type==='beacon');this.openGate();this.environment.machinery=1;this.emit('machinery',{x:b.x,y:b.y,stage:this.stage,phase:'arrival'});this.completeBeat(b,this.stage===6?'Эхо стихло. Последний шлюз открыт — выходите!':'Кабина у восточного люка. Архив ИВА готов к эвакуации.');}
     }
     for(let i=this.enemyZones.length-1;i>=0;i--){
       const z=this.enemyZones[i];z.remaining-=dt;
@@ -643,11 +760,11 @@ export class Game {
     const d={x:e.x,y:e.y,type:e.type,weaponVariant:e.weaponVariant};
     if(!old&&e.alert)this.emit('enemy-alert',d);
     if(e.charge>0){
-      this.animateEnemy(e,'charge',profile[3]);e.charge=Math.max(0,e.charge-dt);e.animProgress=1-e.charge/profile[3];e.moving*=1-dt*8;
+      this.animateEnemy(e,'charge',e.chargeDuration||profile[3]);e.charge=Math.max(0,e.charge-dt);e.animProgress=1-e.charge/(e.chargeDuration||profile[3]);e.moving*=1-dt*8;
       if(!e.charge){
         const melee=e.type==='shade';
         const radius=e.weaponVariant==='flare'?1.32:e.weaponVariant==='burst'?.95:e.weaponVariant==='needle'?.72:.64;
-        this.animateEnemy(e,'attack',.2);e.attackTime=.2;e.cooldown=profile[5];e.attacks++;
+        this.animateEnemy(e,'attack',.2);e.attackTime=.2;e.cooldown=profile[5]*this.rules.tempo;e.attacks++;
         this.effect('wave',{x:e.x,y:e.y,tx:e.aimX,ty:e.aimY,kind:e.type,radius,weaponVariant:e.weaponVariant},.36);
         this.emit('enemy-attack',{...d,tx:e.aimX,ty:e.aimY,radius});
         if(e.weaponVariant==='burst'&&this.enemyZones.length<12){
@@ -660,7 +777,7 @@ export class Game {
           const ax=e.aimX-e.x,ay=e.aimY-e.y,len=Math.hypot(ax,ay),l=Math.max(0,Math.min(e.type==='shade'?.29:.41,len-.28));
           if(len>.001)this.enemyMove(e,ax*l/len,ay*l/len,dt);
         }
-        if(visible(this.map,e.x,e.y,p.x,p.y)&&Math.hypot(p.x-e.aimX,p.y-e.aimY)<radius)this.hurt(profile[4]);
+        if(visible(this.map,e.x,e.y,p.x,p.y)&&Math.hypot(p.x-e.aimX,p.y-e.aimY)<radius)this.hurt(Math.max(1,Math.round(profile[4]*this.rules.damage)));
       }return;
     }
     if(!e.alert){
@@ -675,8 +792,8 @@ export class Game {
     }
     this.animateEnemy(e,'alert');
     if(seen&&e.cooldown<=0&&range<profile[2]){
-      e.charge=profile[3];e.aimX=p.x;e.aimY=p.y;this.enemyFace(e,Math.atan2(p.y-e.y,p.x-e.x),.35);
-      this.animateEnemy(e,'charge',profile[3]);this.emit('charge',{...d,tx:e.aimX,ty:e.aimY,duration:e.charge});return;
+      e.charge=e.chargeDuration=profile[3]*this.rules.tempo;e.aimX=p.x;e.aimY=p.y;this.enemyFace(e,Math.atan2(p.y-e.y,p.x-e.x),.35);
+      this.animateEnemy(e,'charge',e.chargeDuration||profile[3]);this.emit('charge',{...d,tx:e.aimX,ty:e.aimY,duration:e.charge});return;
     }
     let tx=p.x,ty=p.y;
     if(!seen){
@@ -703,7 +820,7 @@ export class Game {
     const dx=tx-e.x,dy=ty-e.y,len=Math.hypot(dx,dy);
     if(!seen&&len>.001)this.enemyFace(e,Math.atan2(dy,dx),dt);
     if(len>.001){
-      const k=Math.min(1,profile[1]*dt/len);let mx=k*dx,my=k*dy;
+      const k=Math.min(1,profile[1]*this.rules.speed*dt/len);let mx=k*dx,my=k*dy;
       for(const other of this.actors)if(other!==e&&other.alive){
         const ax=e.x-other.x,ay=e.y-other.y,l=Math.hypot(ax,ay);
         if(l>.001&&l<.65){mx+=ax/l*(.65-l)*dt;my+=ay/l*(.65-l)*dt;}

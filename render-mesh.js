@@ -6,7 +6,12 @@ export const palettes=[
  {wall:[.36,.385,.357],trim:[.12,.153,.146],str:[.47,.53,.48],lamp:[1.12,.71,.34],sign:[.20,.94,.91],fog:[.069,.086,.082],sky:[.032,.047,.056]},
  {wall:[.37,.341,.310],trim:[.16,.14,.127],str:[.53,.50,.45],lamp:[1.13,.60,.23],sign:[.19,1.03,.93],fog:[.103,.108,.112],sky:[.045,.057,.074]}
 ];
-export const palette=s=>palettes[(Math.max(1,s||1)-1)%palettes.length];
+const chapterPalettes={
+ redline:{wall:[.34,.303,.273],trim:[.125,.105,.09],str:[.47,.43,.39],lamp:[1.28,.37,.19],sign:[.35,.91,.82],fog:[.083,.055,.048],sky:[.04,.029,.033]},
+ echo:{wall:[.36,.39,.397],trim:[.13,.15,.16],str:[.48,.52,.53],lamp:[.60,.90,.94],sign:[.25,1.06,.83],fog:[.058,.09,.102],sky:[.025,.045,.062]},
+ terminus:{wall:[.43,.38,.32],trim:[.16,.14,.12],str:[.58,.53,.46],lamp:[1.18,.73,.34],sign:[.20,.94,.90],fog:[.124,.10,.081],sky:[.082,.060,.055]}
+};
+export const palette=(s,tag='')=>chapterPalettes[tag]||palettes[(Math.max(1,s||1)-1)%palettes.length];
 const col=(v,k)=>[v[0]*k,v[1]*k,v[2]*k];
 const lime=[.42,1.10,.78],white=[.90,.99,1.05],red=[1.34,.19,.27], gold=[1.30,.73,.20], aqua=[.19,1.25,1.18], black=[.058,.092,.12],steel=[.29,.36,.41];
 function hash(x,z){ const n=Math.sin(x*127.1+z*311.7)*43758.545;return n-Math.floor(n); }
@@ -46,8 +51,9 @@ export class Mesh{
     for(let i=0;i<=n;i++){const a=spin+span*i/n, pt=[x+rx*cos(a),y+ry*sin(a),z+tilt*sin(a)];if(prev)this.bar(prev,pt,r,c,m);prev=pt;}}
 }
 const isWall=c=>!!c && '#12345D'.includes(c);
-export function world(map,stage){
- const g=new Mesh(65536),p=palette(stage),H=map.length,W=map[0].length;
+export function world(map,stage,tag='',quality='high'){
+ const low=quality==='low';
+ const g=new Mesh(65536),p=palette(stage,tag),H=map.length,W=map[0].length;
  const floors=col(p.str,.72), shaft=col(p.trim,.85), overhead=[];
  for(let z=0;z<H;z++)for(let x=0;x<W;x++){const ch=map[z][x],v=hash(x,z),solid=isWall(ch);
   if(!solid){const tile=ch==='~'?[.072,.22,.19]:ch==='='?(stage===1?[.31,.285,.245]:stage===3?[.36,.34,.30]:[.35,.34,.30]):col(floors,.73+.34*v);
@@ -56,10 +62,10 @@ export function world(map,stage){
     else if(ch==='='){for(let j=0;j<4;j++){const k=j*.25;g.face([x+k,.006,z],[x+k,.006,z+1],[x+k+.035,.006,z+1],[x+k+.035,.006,z],shaft);}}
     if((x+3*z)%11===0){
       g.bevel(x+.50,.011,z+.50,.55,.012,.38,shaft,7,.03);
-      for(let k=0;k<5;k++){g.box(x+.31+k*.095,.021,z+.5,.044,.009,.29,col(floors,.87),7);}
-      for(const k of [-1,1])g.box(x+.5+k*.26,.023,z+.5,.018,.009,.31,p.str,7);
+      for(let k=0;k<5;k+=low?2:1){g.box(x+.31+k*.095,.021,z+.5,.044,.009,.29,col(floors,.87),7);}
+      if(!low)for(const k of [-1,1])g.box(x+.5+k*.26,.023,z+.5,.018,.009,.31,p.str,7);
     }
-    if(ch!== '~'&&v>.87&&((x^z)&1)===0){
+    if(!low&&ch!== '~'&&v>.87&&((x^z)&1)===0){
       // Scuffed painted caution stencils remain flat on traversable floor.
       for(let j=0;j<3;j++){const u=.24+j*.17;g.face([x+u,.004,z+.28],[x+u+.08,.004,z+.28],[x+u+.22,.004,z+.43],[x+u+.14,.004,z+.43],col(p.sign,.28),7);}
     }
@@ -101,8 +107,8 @@ export function world(map,stage){
    const motif=(x*7+z*11+k*3+stage)%8;
    if(motif===0||motif===3){
     g.bevel(.08,.64,-.034,.65,.49,.084,shaft,7,.018);g.box(.08,.64,-.078,.58,.409,.018,black,0);
-    for(let j=0;j<5;j++)g.box(.08,.475+j*.081,-.092,.49,.036,.025,col(p.str,.85),7);
-    for(const u of [-.21,.37])g.box(u,.64,-.102,.014,.41,.014,p.str,7);
+    for(let j=0;j<5;j+=low?2:1)g.box(.08,.475+j*.081,-.092,.49,.036,.025,col(p.str,.85),7);
+    if(!low)for(const u of [-.21,.37])g.box(u,.64,-.102,.014,.41,.014,p.str,7);
    }
    if(motif===2){g.bar([-.36,.27,-.042],[.32,1.16,-.042],.057,p.str);g.box(-.24,.47,-.08,.083,.070,.035,p.sign,3);}
    if(motif===5){
@@ -113,10 +119,10 @@ export function world(map,stage){
    if(motif===6){for(let j=0;j<2;j++){
      const u=.18+j*.13;
      g.bar([u,0,-.074],[u,height,-.074],.053,p.str,7,.053,8);
-     for(const yy of [.27,height-.17])g.bar([u,yy-.025,-.074],[u,yy+.025,-.074],.068,p.trim,7,.068,6);
+     if(!low)for(const yy of [.27,height-.17])g.bar([u,yy-.025,-.074],[u,yy+.025,-.074],.068,p.trim,7,.068,6);
     }
    }
-   if(motif===4&&v>.56){
+   if(motif===4&&v>(low?.77:.56)){
     const y0=height*.45;
     g.bevel(.06,y0,-.036,.59,height*.57,.085,col(p.trim,.96),7,.019);
     g.box(.06,y0,-.086,.50,height*.46,.026,base,2);
@@ -127,7 +133,7 @@ export function world(map,stage){
   g.identity();
  }
  // Roof trusses high above walking space. Their profiles transform a flat grid into a nave.
- if(stage!==3)for(let z=2;z<H-1;z+=5){for(let x=1;x<W-1;x++){if(isWall(map[z][x]))continue;
+ if(stage!==3)for(let z=2;z<H-1;z+=low?6:5){for(let x=1;x<W-1;x++){if(isWall(map[z][x]))continue;
    g.box(x+.5,2.02,z+.50,1.02,.075,.10,shaft);g.box(x+.5,2.30,z+.50,1.02,.060,.075,p.str);
    g.bar([x,2.04,z+.5],[x+.52,2.29,z+.5],.024,p.str);g.bar([x+.52,2.29,z+.5],[x+1,2.04,z+.5],.024,p.str);
    if(x%4===1){g.box(x+.49,1.965,z+.5,.60,.030,.10,p.lamp,3);}}}
@@ -202,7 +208,7 @@ export function world(map,stage){
  }
  // Shelter: tunnel architecture, deep overhead canopy and broken practical lamps.
  // Nothing added inside the walking volume: supports align existing shell or sit above 2m.
- if(stage===1){
+ if(stage===1&&tag!=='redline'){
    const zc=Math.floor(H*.5)+.5;
    for(let x=1;x<W-1;x+=4){
       // Octagonal vault ribs, visually continuous, original design.
@@ -221,7 +227,31 @@ export function world(map,stage){
       g.bar([1,yy,zz],[W-1,yy,zz],j?.067:.12,p.trim,7,j?.067:.12,9);
       for(let x=2;x<W-1;x+=4)g.bar([x-.045,yy,zz],[x+.045,yy,zz],j?.09:.15,p.str,7,j?.09:.15,8);
    }
- }else if(stage===2){
+ }else if(tag==='redline'){
+   // The Red Line is a low, claustrophobic freight tunnel. Its rectangular
+   // girders, cable ducts and amber-to-red signals contrast the airy shelter.
+   const zc=9.5;
+   for(let x=1;x<W-1;x+=3){
+      g.box(x,2.43,zc,.17,.22,7.0,p.trim,7);
+      g.box(x,2.59,zc,.12,.08,7.0,p.str,7);
+      for(const side of [-1,1]){
+        g.bar([x,2.32,zc+side*2.45],[x,2.03,zc+side*3.30],.068,p.str,7,.068,5);
+        if(x+3<W-1)g.box(x+1.50,2.67,zc+side*1.60,2.96,.11,3.0,p.wall,2);
+      }
+      g.bevel(x,2.25,zc,.41,.12,.52,p.trim,7,.018);
+      g.box(x,2.181,zc,.28,.025,.37,p.lamp,3);
+      if(x%2===1)practical(x,2.16,zc,1.7);
+   }
+   // Three overhead route lamps correspond to the route console sequence.
+   for(const xx of [12.5,15.5,18.5]){
+      g.bevel(xx,2.15,8.5,.46,.22,.21,p.trim,7,.024);
+      for(let j=0;j<3;j++)g.crystal(xx-.13+j*.13,2.15,8.38,.036,.041,.016,j===1?p.sign:p.lamp,3,0,5);
+   }
+   for(const k of [-1,1]){const zz=zc+k*3.15;
+     g.bar([1,2.51,zz],[W-1,2.51,zz],.065,p.str,7,.065,8);
+     for(let x=2;x<W-1;x+=6)g.bar([x-.07,2.51,zz],[x+.07,2.51,zz],.09,p.trim,7,.09,6);
+   }
+ }else if(stage===2&&tag!=='echo'){
    const y=2.9;
    for(let x=2;x<W-1;x+=4){
       g.box(x,y,8.5,.14,.19,8.5,p.trim,7);
@@ -239,7 +269,30 @@ export function world(map,stage){
      g.bar([9,3.2,z],[20.5,3.2,z],.058,p.trim,7);g.bar([9,3.46,z],[20.5,3.46,z],.032,p.str,7);
      for(let x=9;x<20;x+=2)g.bar([x,3.2,z],[x+.91,3.46,z],.022,p.str,7);
    }
- }else if(stage===3){
+ }else if(tag==='echo'){
+   // Echo complex: original suspended containment crown around the stabilizer.
+   // Located directly above the console, outside walking/collision volume.
+   const xx=15.5,zz=10.5;
+   for(let k=0;k<12;k++){const a=k*T/12,b=(k+1)*T/12,r=1.75;
+    const A=[xx+r*cos(a),3.05,zz+r*sin(a)],B=[xx+r*cos(b),3.05,zz+r*sin(b)];
+    g.bar(A,B,.066,p.trim,7,.066,5);
+    g.bar([A[0],3.18,A[2]],[B[0],3.18,B[2]],.027,p.sign,3,.027,4);
+    if(k%3===0){g.bar([A[0],3.1,A[2]],[xx,3.62,zz],.045,p.str,7,.045,5);}
+   }
+   g.crystal(xx,3.36,zz,.24,.32,.24,p.sign,3,.7,6);
+   for(let x=3;x<W-2;x+=5)for(const side of [-1,1]){
+    const z=zz+side*4.0;
+    g.box(x,2.72,z,.17,.15,3.4,p.trim,7);
+    g.bevel(x,2.57,z,.43,.13,.22,p.trim,7,.018);
+    g.box(x,2.492,z,.29,.027,.13,p.lamp,3);
+    if(x%2===0)practical(x,2.48,z,1.75);
+   }
+   // Suspended pale rails accent the two archived record wings; no fake blocks.
+   for(const z of [5.5,16.5]){
+    g.bar([2,2.38,z],[W-2,2.38,z],.04,p.str,7,.04,6);
+    g.bar([2,2.48,z+.18],[W-2,2.48,z+.18],.025,p.sign,3,.025,4);
+   }
+ }else if(stage===3&&tag!=='terminus'){
    // Rooftop maintenance cable runs, distant exhausted stack silhouettes and old light rails.
    for(const z of [5.2,H-5.2]){
     g.bar([1,2.55,z],[W-1,2.55,z],.052,p.trim,7,.052,6);
@@ -247,6 +300,28 @@ export function world(map,stage){
       g.bevel(x,2.44,z,.38,.13,.19,p.trim,7,.018);g.box(x,2.36,z,.28,.028,.12,p.lamp,3);if(x%2===0)practical(x,2.32,z,1.55);
     }
    }
+ }
+ // Last Station: open extraction canopy and large silhouetted service arch.
+ // The gate leaves the actual path beneath, with all framing above head level.
+ if(tag==='terminus'){
+   const zc=11.5;
+   for(const xx of [12.5,18.5,24.5,28.5]){
+     g.bar([xx,2.75,zc-4.15],[xx,3.52,zc-2.40],.085,p.trim,7,.085,5);
+     g.bar([xx,3.52,zc-2.40],[xx,3.52,zc+2.40],.085,p.trim,7,.085,5);
+     g.bar([xx,3.52,zc+2.40],[xx,2.75,zc+4.15],.085,p.trim,7,.085,5);
+     g.box(xx,3.37,zc,.20,.11,4.60,p.str,7);
+     for(const u of [-1,1])g.box(xx,3.298,zc+u*.80,.21,.035,.36,p.lamp,3);
+     practical(xx,3.27,zc,2.4);
+   }
+   // Distinct rescue beacon ribs on the eastern horizon; pure ornamental architecture.
+   for(let x=26;x<W-1;x++){g.box(x+.5,3.31,zc-1.55,1.0,.10,.75,p.wall,2);g.box(x+.5,3.31,zc+1.55,1.0,.10,.75,p.wall,2);}
+   for(const side of [-1,1]){
+     const xx=29.1,z=zc+side*1.82;
+     g.bar([xx,3.27,z],[xx,4.44,z],.065,p.trim,7,.038,7);
+     g.crystal(xx,4.44,z,.095,.11,.095,p.sign,3,.78,5);
+   }
+   g.bar([2,3.72,zc-2.35],[W-2,3.72,zc-2.35],.026,p.str,7);
+   g.bar([2,3.72,zc+2.35],[W-2,3.72,zc+2.35],.026,p.str,7);
  }
  // Larger architectural accents: silhouette stair-stepped roofs, supports, safety bands.
  // Keep walking areas clear: these are placed only over solid floorplan footprints.
@@ -294,21 +369,21 @@ export function world(map,stage){
    const y=2+h*4.2,w=1.0+1.5*h2,d=.9+1.2*h;
    g.box(x,y/2,z,w,y,d,col(p.trim,.75+h*.55),2);g.box(x,y+.18,z,w*.67,.35,d*.72,col(p.str,.52));
    if(h>.35){g.bar([x,y+.2,z],[x,y+.8+h,z],.044,p.str);g.box(x,y+.8+h,z,.07,.10,.07,p.sign,3);}
-   for(let row=0;row<3;row++){const yy=y-.42-row*.46;if(yy<1.9)continue;
+   for(let row=0;row<3;row+=low?2:1){const yy=y-.42-row*.46;if(yy<1.9)continue;
     if(side%2===0)g.box(x,yy,z+(side===0?1:-1)*(d*.5+.005),w*.68,.045,.018,p.lamp,3);
     else g.box(x+(side===3?1:-1)*(w*.5+.005),yy,z,.018,.045,d*.72,p.lamp,3);}
   }}
  // The distant city layer is eight inexpensive silhouettes per side, behind the
  // near skyline. Distinct stepped silhouettes and indus stacks create depth parallax.
  for(let side=0;side<4;side++){const N=side%2?H:W;
-  for(let j=-1;j<N+1;j+=5){
+  for(let j=-1;j<N+1;j+=low?7:5){
     const a=hash(j+12,side+74),b=hash(j+2,side+34);
     const x=side===1?W+11+b*4:side===3?-11-b*4:j+1.4,z=side===0?-11-b*4:side===2?H+11+b*4:j+1.4;
     const h=4.5+a*5.8,w=1.9+b*1.8,d=2.2+a;
     const c=col(p.sky,1.35+a*.60);
     g.box(x,h*.5,z,w,h,d,c,2);g.box(x,h+.21,z,w*.64,.42,d*.75,col(c,1.3));
     if(a>.48){g.bar([x,h+.42,z],[x,h+1.17,z],.045,col(c,1.9));g.box(x,h+1.16,z,.066,.067,.066,p.sign,3);}
-    for(let n=0;n<3;n++){
+    for(let n=0;n<3;n+=low?2:1){
       const yy=h-.8-n*.63;
       if(side%2===0)g.box(x,yy,z+(side===0?1:-1)*(d*.5+.018),w*.56,.024,.02,col(p.str,.43),7);
       else g.box(x+(side===3?1:-1)*(w*.5+.018),yy,z,.02,.024,d*.56,col(p.str,.43),7);
@@ -443,8 +518,8 @@ function avatar(g,type,pose,anim,stage,mode,variant=''){
      g.crystal(x,y,sternum[2]-.195-.07*strike,.016,.029,.017,optic,3,a,4);}
  }
 }
-export function model(type,pose=0,mode=0,stage=1,anim='walk'){
- const g=new Mesh(4096), p=palette(stage),step=pose*Math.PI/4, A=sin(step),C=cos(step);
+export function model(type,pose=0,mode=0,stage=1,anim='walk',tag=''){
+ const g=new Mesh(4096), p=palette(stage,tag),step=pose*Math.PI/4, A=sin(step),C=cos(step);
  const [kind,variant='']=type.split(':');
  const hot=(mode&2)?white:(mode&4)?gold:red;
  if(profiles[kind]){

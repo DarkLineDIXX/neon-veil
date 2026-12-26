@@ -546,3 +546,149 @@ body[data-state=victory] .terminal-art{background:#263c36}
   .mission{max-width:min(25rem,calc(100% - var(--left) - var(--right) - var(--map-size) - 8px))}
   #environmentReadout{margin-top:.3rem;padding-top:.27rem}
 }
+
+/* 1.0 / campaign screen and accessible local settings.
+   The world remains visible behind small in-session overlays; menu-only art is static. */
+:root{--menu-width:920px}
+#overlay{padding-top:calc(var(--top) + 48px);padding-bottom:var(--bottom)}
+.overlay-frame{width:min(var(--menu-width),100%);border:1px solid #73796c;background:#202522}
+.overlay-meta{padding:.65rem 1rem}
+.overlay-meta span:first-child{font-size:.65rem;font-weight:800}
+.overlay-grid{grid-template-columns:minmax(0,1.45fr) minmax(190px,.8fr);min-height:282px}
+.overlay-content{padding:clamp(.9rem,3vw,1.75rem);align-items:stretch}
+.eyebrow{font-size:.66rem}
+#overlayTitle{margin:.3rem 0 .1rem;line-height:.95;font-size:clamp(2.55rem,6.4vw,5.1rem)}
+.chapter-title{margin-top:.15rem}
+#overlayText{font-size:.83rem;line-height:1.55;max-width:55ch;margin:.55rem 0 .75rem}
+.campaign-progress{padding:.42rem .6rem;margin:0 0 .5rem;color:#cad2c3;font-size:.73rem;line-height:1.4;background:#181f1c;border:1px solid #49564c;border-left:2px solid #9eb4a1}
+.campaign-progress:empty,.session-stats:empty,.save-status:empty{display:none}
+.session-stats{margin:0 0 .5rem;color:#e0d5b9;font-size:.73rem;line-height:1.5;white-space:pre-line}
+.overlay-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
+.overlay-actions button,.overlay-actions a{min-height:44px;line-height:1.2;padding:.65rem .78rem;font-size:.76rem;font-weight:800}
+#continueButton{min-width:183px}
+#continueButton:disabled{opacity:1;background:#303931;border-color:#5b6558;color:#929c8f}
+#continueButton:disabled::after{content:none}
+body[data-state=menu] #continueButton:not(:disabled) + #startButton{background:#273029;color:#d7ddcc;border-color:#657262}
+body[data-state=menu] #continueButton:not(:disabled) + #startButton::after{content:none}
+body:not([data-state=menu]) #continueButton,body:not([data-state=menu]) #saveStatus:empty{display:none!important}
+body[data-state=dead] #restartButton:not(.hidden):not([hidden]){display:inline-block}
+#assetStatus{flex-basis:100%;font-size:.68rem}
+.save-status{display:block;margin-top:.55rem;color:#b9c5b6;font-size:.65rem;line-height:1.4}
+.confirm-panel{margin-top:.65rem;padding:.72rem;border:1px solid #c2a66a;background:#3c3022;color:#f0e2c1}
+.confirm-panel strong{font-size:.78rem}
+.confirm-panel p{font-size:.7rem;line-height:1.45;margin:.45rem 0 .65rem}
+.confirm-actions{display:flex;gap:.45rem;flex-wrap:wrap}
+.confirm-actions button{min-height:44px;padding:.55rem .8rem;font-size:.72rem}
+.confirm-actions .primary-button::after{content:none}
+.transit-diagram{max-height:230px}
+.terminal-art{min-height:220px;padding:1.9rem .6rem 2.35rem}
+.terminal-coord,.terminal-bar{font-size:.52rem}
+.chapter-strip{display:grid;grid-template-columns:repeat(6,1fr);position:absolute;bottom:1.65rem;left:.85rem;right:.85rem;gap:.3rem;list-style:none;padding:0;margin:0}
+.chapter-strip li{border:1px solid #546258;color:#afbeb0;background:#263129;text-align:center;font-size:.58rem;padding:.22rem .1rem}
+.overlay-grid:has(#campaignProgress[data-stage="1"]) .chapter-strip li:nth-child(1),
+.overlay-grid:has(#campaignProgress[data-stage="2"]) .chapter-strip li:nth-child(2),
+.overlay-grid:has(#campaignProgress[data-stage="3"]) .chapter-strip li:nth-child(3),
+.overlay-grid:has(#campaignProgress[data-stage="4"]) .chapter-strip li:nth-child(4),
+.overlay-grid:has(#campaignProgress[data-stage="5"]) .chapter-strip li:nth-child(5),
+.overlay-grid:has(#campaignProgress[data-stage="6"]) .chapter-strip li:nth-child(6){color:#191f1b;background:#c9c6a7;border-color:#d5d2b3;font-weight:850}
+.field-guide li{font-size:.65rem;padding-top:.57rem;padding-bottom:.57rem}
+.field-guide li::before{top:.6rem}
+.field-guide strong{font-size:.73rem}
+.session-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem 1rem;padding:.72rem 1rem;align-items:start}
+.settings-head{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:.5rem;color:#aeb8a9;font-size:.59rem}
+.settings-label{font-size:.65rem;color:#d4c297}
+.setting{display:grid;grid-template-columns:1fr;align-items:center;gap:.22rem;min-width:0;color:#dce1d5;font-size:.7rem}
+.setting small{font-size:.58rem;font-weight:400;color:#adb9a9;line-height:1.25}
+.setting select{width:100%;min-height:40px;padding:.36rem .46rem}
+.setting input[type=range]{width:100%;min-height:36px;margin:0;accent-color:#b5c8b1}
+.check-setting{grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-self:center;min-height:44px;gap:.28rem .4rem;padding:.28rem 0}
+.check-setting input{grid-row:1 / span 2;width:20px;height:20px;accent-color:#b5c8b1;margin:0}
+.check-setting small{grid-column:2}
+.settings-performance{display:grid;gap:.2rem;align-content:center;min-height:44px}
+.settings-performance .render-mode{margin:0;max-width:initial;line-height:1.35;font-size:.61rem}
+.overlay-footer{padding:0;display:grid;grid-template-columns:1fr 1fr;align-items:start}
+.footer-details{min-width:0;color:#b9c4b6;line-height:1.45;padding:.45rem .9rem}
+.footer-details + .footer-details{border-left:1px solid #4f5b51}
+.footer-details summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;color:#dce1d5;min-height:38px;font-weight:750;font-size:.68rem;list-style:none}
+.footer-details summary::-webkit-details-marker{display:none}
+.footer-details summary:focus-visible{outline:2px solid #c8b98c;outline-offset:3px}
+.footer-details[open] summary span{transform:rotate(45deg)}
+.footer-details p{margin:.45rem 0 .4rem;font-size:.65rem}
+.controls-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem;font-size:.62rem}
+.controls-grid span{line-height:1.35}
+.controls-grid kbd{font-size:.61rem}
+#hudSaveStatus{position:absolute;right:calc(var(--right) + var(--map-size) + 10px);top:calc(var(--top) + var(--toolbar-height) + 8px);padding:.34rem .5rem;background:#222c27ee;border:1px solid #7e927f;color:#cedbc9;font-size:.65rem;max-width:40%;line-height:1.3;text-align:right}
+#hudSaveStatus:empty{display:none}
+#prompt{max-width:min(85%,30rem);line-height:1.4}
+#prompt::before{font-size:.8rem;font-weight:900;background:#e3cc9e;color:#141b16}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #eee2ac;outline-offset:3px}
+body:not([data-state=menu]) #overlay{background:#080e0cc4;place-items:center}
+body:not([data-state=menu]) .overlay-frame{max-width:600px}
+body:not([data-state=menu]) .overlay-grid{grid-template-columns:1fr;min-height:0}
+body:not([data-state=menu]) .terminal-art{display:none}
+body:not([data-state=menu]) .overlay-content{padding:1rem}
+body:not([data-state=menu]) .overlay-content #overlayTitle{font-size:clamp(1.8rem,6.3vw,3.25rem)}
+body:not([data-state=menu]) .field-guide{display:none}
+body:not([data-state=menu]) .difficulty-setting{display:none}
+body:not([data-state=menu]) .session-settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+body:not([data-state=menu]) #campaignProgress{margin-top:.12rem}
+body[data-state=victory] .campaign-progress{border-left-color:#b8d8b2;background:#273a29}
+body[data-state=dead] .campaign-progress{border-left-color:#ddab83;background:#3c2d24}
+@media(max-width:680px){
+  .overlay-frame{width:100%}
+  .overlay-grid{grid-template-columns:1fr;min-height:0}
+  .overlay-content{padding:.92rem}
+  .terminal-art{display:none}
+  #overlayText{font-size:.76rem}
+  .overlay-meta{padding:.5rem .65rem}
+  .overlay-meta span:first-child{font-size:.57rem}
+  .field-guide{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .field-guide li{padding:.46rem .4rem .45rem .47rem;font-size:.58rem}
+  .field-guide li::before{display:none}
+  .field-guide li:not(:last-child){border-right:1px solid #4f5a51}
+  .field-guide strong{font-size:.62rem}
+  .session-settings{grid-template-columns:repeat(2,minmax(0,1fr));padding:.65rem .75rem;gap:.55rem .7rem}
+  .setting select{min-height:44px}
+  .settings-head{font-size:.55rem}
+  .overlay-actions button,.overlay-actions a{font-size:.72rem;padding:.6rem .7rem;flex:1 1 auto}
+  #continueButton{min-width:0}
+  #hudSaveStatus{top:auto;bottom:calc(var(--bottom) + var(--pad-size) + 84px);right:var(--right);font-size:.57rem;max-width:46%}
+  .footer-details{padding:.4rem .65rem}
+  .controls-grid{grid-template-columns:1fr}
+}
+@media(max-height:530px) and (orientation:landscape){
+  #overlay{place-items:start center;padding-top:calc(var(--top) + 39px)}
+  body:not([data-state=menu]) #overlay{place-items:start center}
+  .overlay-grid{grid-template-columns:minmax(0,1.6fr) minmax(140px,.7fr);min-height:0}
+  .terminal-art{display:grid;min-height:130px;padding:1.05rem .3rem 1.7rem}
+  .transit-diagram{max-height:115px}
+  .chapter-strip{bottom:.7rem}
+  .terminal-coord,.terminal-bar{display:none}
+  .overlay-content{padding:.65rem .85rem}
+  #overlayTitle{font-size:clamp(2rem,5.5vw,3.5rem);margin:.18rem 0 .1rem}
+  #overlayText{font-size:.72rem;line-height:1.35;margin:.32rem 0 .45rem}
+  .campaign-progress{font-size:.63rem;padding:.3rem .4rem;margin-bottom:.35rem}
+  .overlay-meta{padding:.42rem .75rem}
+  .session-settings{grid-template-columns:repeat(3,minmax(0,1fr));padding:.5rem .7rem;gap:.4rem .7rem}
+  .setting select{min-height:40px}
+  .setting input[type=range]{min-height:30px}
+  .field-guide li{padding:.34rem .45rem;font-size:.6rem}
+  .field-guide li::before{display:none}
+  #hudSaveStatus{right:calc(var(--right) + var(--map-size) + 8px);top:calc(var(--top) + var(--toolbar-height) + 6px);bottom:auto;font-size:.55rem}
+}
+@media(any-pointer:coarse){
+  .touch-action,.touch-weapon-actions .touch-action{min-height:44px}
+  .footer-details summary{min-height:44px}
+  #movePad{touch-action:none}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important}}
+
+/* Original menu key art; shown only outside gameplay, no animation or blur. */
+body[data-state=menu] #overlay{
+  background-color:#101412;
+  background-image:linear-gradient(90deg,#080c0be8 0%,#0b100db3 42%,#10161278 100%),url('./assets/menu-cover.webp?v=1.0.0');
+  background-repeat:no-repeat;
+  background-size:cover;
+  background-position:center;
+}
+body[data-state=menu] .overlay-frame{background:rgba(30,35,32,.90)}

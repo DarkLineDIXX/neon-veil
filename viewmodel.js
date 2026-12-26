@@ -15,7 +15,7 @@ const eased=x=>x*x*(3-2*x);
 function loadImage(path){
  return new Promise(resolve=>{
   const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>resolve(null);
-  image.src=new URL(path+'?v=0.8.0',import.meta.url).href;
+  image.src=new URL(path+'?v=1.0.0',import.meta.url).href;
  });
 }
 async function loadAtlas(id){
@@ -57,6 +57,7 @@ export class Viewmodel {
   this.resize();
  }
  setQuality(value){this.quality=value;this.resize()}
+ setReducedMotion(value){this.reducedMotion=!!value;this.lastKey=null;}
  resize(){
   const c=this.canvas,r=c.getBoundingClientRect(),dpr=Math.min(1.5,window.devicePixelRatio||1),
    cap=this.quality==='high'?390000:this.quality==='medium'?220000:110000;
@@ -103,16 +104,17 @@ export class Viewmodel {
   const aspect=atlas?atlas.w/atlas.h:1.6;
   const height=Math.min(h*.995,w/aspect),width=height*aspect,unit=height/300;
   const stride=Number.isFinite(player.stride)?player.stride:this.sprintTime;
-  const motion=Math.sin(stride)*this.walk, bob=(Math.cos(2*stride)*.65+.35)*this.walk;
+  const damp=this.reducedMotion?.24:1;
+  const motion=Math.sin(stride)*this.walk*damp,bob=(Math.cos(2*stride)*.65+.35)*this.walk*damp;
   const t=this.hitTime,recoil=t<pose.build?eased(t/pose.build):Math.exp(-(t-pose.build)/pose.release);
   const equip=this.equipDip;
-  const sprint=this.run,swing=sprint*Math.sin(this.sprintTime);
-  const dx=(motion*6*pose.sway+(player.strafe||0)*3-this.turn*1.7+swing*7+sprint*15+Math.sin(this.sprintTime*2.3)*this.wobble*6)*unit;
+  const sprint=this.run,swing=sprint*Math.sin(this.sprintTime)*damp;
+  const dx=(motion*6*pose.sway+(player.strafe||0)*3-this.turn*1.7+swing*7+sprint*15+Math.sin(this.sprintTime*2.3)*this.wobble*6*damp)*unit;
   const gesture=reload?Math.sin(Math.PI*progress):0;
   const dy=(bob*2.9+sprint*21+equip*69+this.use*7+gesture*11-recoil*pose.lift)*unit;
-  const angle=swing*.048+sprint*.11+equip*.105+gesture*.035-this.turn*.014+recoil*pose.roll+this.wobble*Math.sin(this.sprintTime*2.1)*.04;
+  const angle=swing*.048+sprint*.11+equip*.105+gesture*.035-this.turn*.014+recoil*pose.roll+this.wobble*Math.sin(this.sprintTime*2.1)*.04*damp;
   const env=game.environment||{};
-  const light=AREA_LIGHTS[game.stage]||AREA_LIGHTS[1];
+  const light=AREA_LIGHTS[game.visualStage||game.stage]||AREA_LIGHTS[1];
   const anomaly=env.anomalyPhase==='active',warn=env.anomalyPhase==='warning';
   const power=Number.isFinite(env.power)?clamp(env.power,0,1):1;
   const dark=env.blackout?1:1-power;
@@ -123,8 +125,8 @@ export class Viewmodel {
   this.lightG=smooth(this.lightG,pulseTint[1],7,step);
   this.lightB=smooth(this.lightB,pulseTint[2],7,step);
   this.lightMix=smooth(this.lightMix,amount,7,step);
-  const quake=(Number(env.shake)||0)*Math.sin(this.sprintTime*2.4)*3*unit;
-  const flash=!reload&&!this.pending&&t<.13?Math.max(0,1-t/.13):0;
+  const quake=(this.reducedMotion?0:(Number(env.shake)||0)*Math.sin(this.sprintTime*2.4)*3*unit);
+  const flash=!reload&&!this.pending&&t<.13?Math.max(0,1-t/.13)*(this.reducedMotion?.45:1):0;
   const drawKey=[id,this.frame,Math.round((dx+quake)*2),Math.round(dy*2),Math.round(angle*400),Math.round(flash*48),Math.round(this.lightMix*64),Math.round(this.lightR/4),Math.round(this.lightG/4),Math.round(this.lightB/4),atlas?'art':'fallback'].join('|');
   if(drawKey===this.lastKey)return;
   this.lastKey=drawKey;c.clearRect(0,0,w,h);

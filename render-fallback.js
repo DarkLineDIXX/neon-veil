@@ -1,4 +1,4 @@
-import {RasterWorld} from './cpu-world.js?v=0.8.0';
+import {RasterWorld} from './cpu-world.js?v=1.0.0';
 /* NEON VEIL: a textured ASCII raycaster, with no dependencies or external assets. */
 const TAU = Math.PI * 2;
 const SHADE = ' .:;=+*#%@';
@@ -226,25 +226,6 @@ for(let pal=0;pal<PALETTES.length;pal++)for(let l=0;l<8;l++){
 // texture reads at roughly the same character size as the separate viewmodel,
 // but rays and actor poses keep their bounded coarse geometry grid. Low never
 // allocates or writes this denser atlas.
-let fineAtlas=null;
-function getFineAtlas(){
- if(fineAtlas)return fineAtlas;
- const count=atlas.length/TILEPIX,output=new Uint32Array(count*96),density=' .:;-=+*#%@';
- for(let tile=0;tile<count;tile++){
-   const g=tile%tileN,mark=symbols[g],level=((tile/tileN)|0)&7,pal=(tile/(tileN*8))|0;
-   const form=density.includes(mark),p=density.indexOf(mark);
-   for(let y=0;y<12;y++)for(let x=0;x<8;x++){
-     let val;
-     if(form){
-       const quadrant=(x>=4?1:0)+(y>=6?2:0),variation=(quadrant===1&&p>1&&p<9)?-1:(quadrant===2&&p>3&&p<9)?1:0;
-       const near=idx(pal,clamp(level-(quadrant===3&&p>2?1:0),0,7),lid[density[clamp(p+variation,0,density.length-1)]]);
-       val=atlas[near*TILEPIX+(y%6)*4+(x%4)];
-     }else val=atlas[tile*TILEPIX+(y>>1)*4+(x>>1)];
-     output[tile*96+y*8+x]=val;
-   }
- }
- fineAtlas=output;return output;
-}
 for(const m of Object.values(MODELS))if(!m.bitmap)m.bitmap=m.pose.map(row=>Array.from(row,ch=>ch===' '?-1:glyphOf[ch]??lid['#']));
 // Quantized, articulated actor poses. Each limb is posed independently around an
 // anchored foot/hip joint. Cells are encoded with a material role, rather than a
@@ -414,7 +395,7 @@ function actorPose(type,state,frame,turn,variant=''){
       put(pos,headY+1.25,0,'#');
    }else{put(cx,headY,0,'#');}
  }
- b={cells,w,h};ACTOR_POSES.set(key,b);return b;
+ b={cells,w,h};if(ACTOR_POSES.size>=720)ACTOR_POSES.delete(ACTOR_POSES.keys().next().value);ACTOR_POSES.set(key,b);return b;
 }
 function actorFrame(e,p,t){
  let state=e.anim||'idle';
@@ -456,6 +437,32 @@ for(const x of [7.5,13.5,22.5])for(const y of [8.7,12.5]){
   span(x,y-.42,.54,x,y+.42,.54,12,4,'='),span(x,y,1.2,x,y,z+.24,13,5,'|'),
   span(x,y,z+.24,x,y,z+.34,3,6,'*'),span(x,y-.64,z*.69,x,y+.64,z*.69,15,5,'=')]);
 }
+const chapterLandmarks={shelter:landmarks[0],annex:landmarks[1],fracture:landmarks[2],redline:[],echo:[],terminus:[]};
+function chapterSpan(tag,segments){chapterLandmarks[tag].push(...segments);}
+for(const x of [5.5,10.5,15.5,20.5,23.5,28.5]){
+ const a=7.4,b=11.6,z=1.42;
+ chapterSpan('redline',[span(x,a,0,x,a,z,16,5,'|'),span(x,b,0,x,b,z,16,5,'|'),
+  span(x,a,z,x,b,z,13,5,'='),span(x,a,z-.12,x,b,z-.12,16,4,'='),
+  span(x,a,z-.40,x,a+.48,z-.12,12,4,'/'),span(x,b,z-.40,x,b-.48,z-.12,12,4,'/'),
+  span(x,a+.27,z-.13,x,a+.65,z-.13,3,6,'-'),span(x,b-.65,z-.13,x,b-.27,z-.13,3,6,'-')]);
+}
+for(const x of [4.2,10.2,16.2,22.2,28.2])for(const y of [8.2,10.9]){
+ chapterSpan('redline',[span(x,y,1.36,x+2.8,y,1.36,13,4,'-'),span(x,y,1.36,x,y,1.22,16,4,'|')]);
+}
+for(const x of [5.8,11.45,15.5,20.2,24.5]){
+ const a=8.6,b=12.0,z=1.44;
+ chapterSpan('echo',[span(x,a,0,x,a,z,15,4,'|'),span(x,b,0,x,b,z,15,4,'|'),span(x,a,z,x,b,z,12,5,'='),
+  span(x+.17,a,z-.2,x+.17,b,z-.2,10,4,'-'),span(x,a+.21,z-.19,x,a+.61,z-.19,10,6,'-'),
+  span(x,b-.61,z-.19,x,b-.21,z-.19,10,6,'-')]);
+}
+for(const y of [9.0,12.2])chapterSpan('echo',[span(12.4,y,.25,23.7,y,.25,13,4,'-')]);
+for(const x of [7.5,12.5,18.5,24.5,27.8]){
+ const a=9.8,b=13.1,z=2.19;
+ chapterSpan('terminus',[span(x,a,0,x,a,z,16,5,'|'),span(x,b,0,x,b,z,16,5,'|'),span(x,a,z,x,b,z,12,5,'='),
+  span(x,a,z-.27,x+.6,a,z-.27,12,4,'-'),span(x,b,z-.27,x+.6,b,z-.27,12,4,'-'),
+  span(x,a+.33,z-.26,x,a+.65,z-.26,8,6,'-'),span(x,b-.65,z-.26,x,b-.33,z-.26,8,6,'-')]);
+}
+for(const y of [10.0,12.9])chapterSpan('terminus',[span(5.3,y,2.05,12.5,y,2.05,13,4,'-'),span(12.5,y,2.05,18.5,y,1.97,13,4,'-'),span(18.5,y,1.97,27.8,y,2.05,13,4,'-')]);
 const liteLandmarks=landmarks;
 function wireGrid(renderer,segments,p,c,s,fx,fy,hz){
  const {cols,rows,depth,pixels,rw,rh}=renderer,W=cols*rw,H=rows*rh,half=W*.5;
@@ -534,9 +541,44 @@ function worldEffects(r,effects,p,c,s,fx,fy,hz,t){
    }
  }
 }
+// Screen-space silhouettes use real pixel projection and a soft material atlas.
+// No additional sprite texture bank or full-size canvas composition is needed.
+function rasterShadow(r,x,y,strong){
+ const rw=r.rw,rh=r.rh,stride=r.cols*rw,pix=r.pixels;let j=y*rh*stride+x*rw;
+ for(let yy=0;yy<rh;yy++,j+=stride)for(let xx=0;xx<rw;xx++){
+  const p=pix[j+xx]&0xffffff,c=strong?p-((p&0xfcfcfc)>>>2):p-((p&0xf8f8f8)>>>3);
+  pix[j+xx]=0xff000000|c;
+ }
+}
+function rasterSprite(r,work,tw,th,x0,y0,sw,sh,d,carrier,lite){
+ const rw=r.rw,rh=r.rh,pix=r.pixels,W=r.cols*rw,H=r.rows*rh;
+ const ax=x0*rw,ay=y0*rh,pw=sw*rw,ph=sh*rh;
+ const lx=Math.max(0,Math.floor(ax)),rx=Math.min(W,Math.ceil(ax+pw)),lo=Math.max(0,Math.floor(ay)),hi=Math.min(H,Math.ceil(ay+ph));
+ if(lx>=rx||lo>=hi||pw<=0||ph<=0)return;
+ const sx=tw/pw,sy=th/ph;
+ for(let x=lx,uu=(lx+.5-ax)*sx;x<rx;x++,uu+=sx){
+   const cell=(x/rw)|0,behind=r.depth[cell]+.08<d;if(behind&&!carrier)continue;
+   const ix=clamp(uu|0,0,tw-1),u=clamp(uu-ix,0,.999),pxmod=x&3;
+   let vv=(lo+.5-ay)*sy;
+   for(let y=lo,at=lo*W+x;y<hi;y++,at+=W,vv+=sy){
+     if(behind){const yy=(y/rh)|0;if(yy>=r.wallLo[cell]&&yy<r.wallHi[cell])continue;}
+     const iy=clamp(vv|0,0,th-1),v=clamp(vv-iy,0,.999),n=iy*tw+ix,tile=work[n];
+     if(tile<0)continue;
+     const g=tile%tileN,mark=symbols[g],semantic='PSCAO!'.includes(mark);
+     const tx=semantic?(u*4)|0:pxmod,ty=semantic?(v*6)|0:y%6;
+     const ink=atlas[tile*TILEPIX+ty*4+tx];
+     // Blend the immediate boundary to keep cutouts from reading as square
+     // glyph tiles against smoothly shaded walls. Foreground sigils stay crisp.
+     const soft=!semantic&&((u<.16&&(ix===0||work[n-1]<0))||(u>.84&&(ix===tw-1||work[n+1]<0))||
+       (v<.16&&(iy===0||work[n-tw]<0))||(v>.84&&(iy===th-1||work[n+tw]<0)));
+     pix[at]=soft?(0xff000000|((ink&0xfefefe)>>>1)+((pix[at]&0xfefefe)>>>1)):ink;
+   }
+ }
+}
 export class Renderer{
- constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});this.quality='auto';this.walk=0;this.run=0;this.clock=0;this.step=0;this.resScale=1;this.sampleTime=0;this.sampleFrames=0;this.slowRuns=0;this.fastRuns=0;this.raster=new RasterWorld();this.materialReady=this.raster.materialReady;this.resize();}
+ constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});this.quality='auto';this.walk=0;this.run=0;this.clock=0;this.step=0;this.resScale=1;this.sampleTime=0;this.sampleFrames=0;this.slowRuns=0;this.fastRuns=0;this.reducedMotion=false;this.raster=new RasterWorld();this.materialReady=this.raster.materialReady;this.resize();}
  get materialStatus(){return this.raster.materialStatus;}
+ setReducedMotion(v){this.reducedMotion=!!v;}
  setQuality(q){this.quality=q||'auto';this.resScale=1;this.sampleTime=this.sampleFrames=this.slowRuns=this.fastRuns=0;this.resize();}
  resize(){
    const [w,h]=canvasSize(this.canvas),narrow=w<640;
@@ -549,11 +591,11 @@ export class Renderer{
    const rows=Math.max(20,Math.round((h/w)*cols*(CELLW/CELLH)));
    if(w===this.W&&h===this.H&&this.cols===cols&&this.rows===rows&&this.dense===dense)return;
    this.W=w;this.H=h;this.cols=cols;this.rows=rows;this.cw=w/cols;this.ch=h/rows;this.narrow=narrow;
-   this.dense=dense;this.rw=dense?8:CELLW;this.rh=dense?12:CELLH;if(dense)getFineAtlas();
+   this.dense=dense;this.rw=dense?8:CELLW;this.rh=dense?12:CELLH;
    this.canvas.width=this.rw*cols;this.canvas.height=this.rh*rows;this.frame=this.ctx.createImageData(this.rw*cols,this.rh*rows);
    this.pixels=new Uint32Array(this.frame.data.buffer);this.tiles=new Uint16Array(cols*rows);
    this.depth=new Float32Array(cols);this.wallLo=new Int16Array(cols);this.wallHi=new Int16Array(cols);this.ctx.setTransform(this.rw*cols/w,0,0,this.rh*rows/h,0,0);
-   this.sceneList=[];this.skyCols=new Int16Array(cols);this.floorTop=new Int16Array(cols);
+   this.sceneList=[];this.spriteWork=new Int32Array(1200);
  }
  draw(state,dt=1/60){
    if(!state?.map?.length||!state.player)return;
@@ -565,26 +607,26 @@ export class Renderer{
      this.sampleTime=this.sampleFrames=0;
    }}
    if(this.clock>this.step){this.resize();this.step=this.clock+1;}
-   const {W,H,cols,rows,cw,ch,tiles}=this,p=state.player,t=state.time||this.clock,stage=state.stage||1;
-   const theme=THEMES[stage]||THEMES[1],map=state.map,lite=this.quality==='low'||this.resScale<.82;
+   const {W,H,cols,rows,cw,ch,tiles}=this,p=state.player,t=state.time||this.clock,stage=clamp(state.visualStage??state.environment?.visualStage??state.stage??1,1,3);
+   const theme=THEMES[stage]||THEMES[1],map=state.map,lite=this.quality==='low'||this.resScale<.82,reduce=!!(state.reducedMotion??this.reducedMotion);
    const fog=fogTiles[stage-1]||fogTiles[0];
    this.run+=(+(!!p.sprinting)-this.run)*Math.min(1,dt*7.5);
-   const c=Math.cos(p.angle),s=Math.sin(p.angle),focal=Math.min(W*.85,H*.97)*(1-this.run*.085)/(this.narrow?1.02:1),fx=focal/cw,fy=focal/ch;
+   const c=Math.cos(p.angle),s=Math.sin(p.angle),focal=Math.min(W*.85,H*.97)*(1-(reduce?0:this.run*.085))/(this.narrow?1.02:1),fx=focal/cw,fy=focal/ch;
    const disp=this.lastX===undefined?0:Math.hypot(p.x-this.lastX,p.y-this.lastY);
    this.lastX=p.x;this.lastY=p.y;this.walk+=(Math.min(1,p.moving??disp*15)-this.walk)*.22;
-   const gait=p.stride??t*11,bob=Math.sin(gait)*this.walk*(.53+this.run*.38)+Math.sin(gait*.5)*this.run*.15,flash=clamp((+p.flash||0)/.24,0,1),hit=clamp((+p.hit||0)/.55,0,1);
-   const env=state.environment||{},hz=rows*.48+bob+(p.pitch||0)*rows*.54+Math.sin(t*27)*(env.shake||0)*.36;
+   const gait=p.stride??t*11,bob=reduce?0:Math.sin(gait)*this.walk*(.53+this.run*.38)+Math.sin(gait*.5)*this.run*.15,flash=clamp((+p.flash||0)/.24,0,1),hit=clamp((+p.hit||0)/.55,0,1);
+   const env=state.environment||{},hz=rows*.48+bob+(p.pitch||0)*rows*.54+(reduce?0:Math.sin(t*27)*(env.shake||0)*.36);
    tiles.fill(65535);
-   this.raster.draw(this,state,c,s,fx,fy,hz,t,flash,lite);
-   wireGrid(this,(lite?liteLandmarks:landmarks)[stage-1]||[],p,c,s,fx,fy,hz);
+   this.raster.draw(this,state,c,s,fx,fy,hz,t,reduce?0:flash,lite,reduce);
+   wireGrid(this,chapterLandmarks[env.stageTag||state.stageTag]||landmarks[stage-1]||[],p,c,s,fx,fy,hz);
    const list=this.sceneList;list.length=0;
    for(const e of state.entities||[]){if((!e.alive&&!(ACTORS[e.type]&&e.deadAt!=null&&(e.dissolve??1)<1)&&!(e.type==='carrier'&&e.flightState==='disabled'&&(e.flightProgress??1)<1))||!MODELS[e.type])continue;
      const rx=e.x-p.x,ry=e.y-p.y,d=rx*c+ry*s,q=-rx*s+ry*c;if(d>.13&&d<22)list.push({e,d,q});}
    list.sort((a,b)=>b.d-a.d);
    for(const {e,d,q} of list){
-     const m=e.type==='weapon'?(MODELS[e.weaponId]||MODELS.weapon):MODELS[e.type],carrier=e.type==='carrier',a=ACTORS[e.type],f=carrier?carrierFrame(e,t):a?actorFrame(e,p,t):null,tw=f?f.w:m.bitmap[0].length,th=f?f.h:m.bitmap.length;
+     const m=e.type==='weapon'?(MODELS[e.weaponId]||MODELS.weapon):MODELS[e.type],carrier=e.type==='carrier',a=ACTORS[e.type],f=carrier?carrierFrame(e,t):a?actorFrame(e,p,reduce?0:t):null,tw=f?f.w:m.bitmap[0].length,th=f?f.h:m.bitmap.length;
      const sh=(a?a.size:m.scale)*fy/d,sw=(a?a.aspect*a.size:m.width*m.scale)*fx/d;
-     const mid=cols*.5+q/d*fx,x0=mid-sw*.5,bob2=a?(e.type==='drone'?Math.sin(t*4+(e.phase||0))*.09:0):Math.sin(t*3+(e.phase||0))*(e.type==='weapon'||e.type==='ammo'?.047:.017);
+     const mid=cols*.5+q/d*fx,x0=mid-sw*.5,bob2=a?(e.type==='drone'?Math.sin((reduce?0:t)*4+(e.phase||0))*.09:0):Math.sin((reduce?0:t)*3+(e.phase||0))*(e.type==='weapon'||e.type==='ammo'?.047:.017);
      const ground=hz+.5*fy/d;
      const fade=e.alive?0:clamp(carrier?e.flightProgress??1:e.dissolve??1,0,1),settle=fade*.22;
      const lift=carrier?clamp(e.altitude??1.5,0,4):m.lift+(e.spawnHeight||0);
@@ -602,10 +644,43 @@ export class Renderer{
          const rx=(x+.5-mid)/sx;
          for(let y=Math.max(0,Math.floor(ground-sy));y<Math.min(rows,Math.ceil(ground+sy));y++){
            const ry=(y+.5-ground)/sy,dist=rx*rx+ry*ry;
-           if(dist<1)tiles[y*cols+x]=(pickup||carrier&&e.flightState==='drop')&&dist>.40?idx(carrier?4:tint,5,lid['-']):idx(theme.floor,1,dist<.55?0:lid['.']);
+           if(dist<1){if((pickup||carrier&&e.flightState==='drop')&&dist>.40)tiles[y*cols+x]=idx(carrier?4:tint,5,lid['-']);else if(this.quality==='high'&&this.dense&&d<5)rasterShadow(this,x,y,dist<.55);else tiles[y*cols+x]=idx(theme.floor,1,dist<.55?0:lid['.']);}
          }
        }
      }
+     if(this.quality==='high'&&this.dense&&d<5){
+     if(left>=right||lo>=hi)continue;
+     let visible=carrier;
+     if(!visible)for(let x=left;x<right;x++)if(this.depth[x]+.08>=d){visible=true;break;}
+     if(!visible)continue;
+     if(this.spriteWork.length<tw*th)this.spriteWork=new Int32Array(tw*th);
+     const work=this.spriteWork;
+     for(let yy=0;yy<th;yy++)for(let xx=0;xx<tw;xx++){
+         let raw=f?f.cells[yy*tw+xx]:m.bitmap[yy][xx];
+         if(raw<0){work[yy*tw+xx]=-1;continue;}
+         let role=f?(raw/tileN)|0:0,g=raw%tileN;
+         if(f&&fade>0){
+           let seed=h32(xx+(e.phase*10|0),yy);
+           if((seed/255)<fade*.93){work[yy*tw+xx]=-1;continue;}
+           g=fade>.56?lid['.']:seed<160?lid[':']:lid['*'];role=2;
+         }
+         const lit=e.flash>0&&e.alive?7:role===3?7:role===4?6:role===2?6:role===1?5:3;
+         let col=role===3?chargeRole:role===2?(e.type==='shade'?2:e.type==='boss'?4:e.type==='warden'?3:1):tint;
+         // Close silhouettes carry material contrast; distant ones stay bright enough to read.
+         const bevel=f&&role<2?(xx<tw*.38&&yy<th*.68?1:xx>tw*.73?-1:0)+(yy<th*.28?1:yy>th*.77?-1:0):0;
+         let level=f?clamp(lit+bevel-(d>9&&role<2?1:0)+(e.flash>0&&e.alive?1:0),1,7):(e.flash>0?7:g===lid['O']||g===lid['@']?7:g===lid['#']?4:6);
+         if(f&&a&&role===2&&e.type==='brute')col=4;
+         if(role===4)col=e.weaponVariant==='needle'?7:e.weaponVariant==='burst'?8:11;
+         if(carrier&&role<2)col=role===1?12:13;
+         if(a&&role<2){if(e.type==='shade')col=role===0?13:12;else if(e.type==='brute')col=16;else if(e.type==='drone')col=15;else col=role===1?12:13;if(role===0&&g===lid['#']&&(h32(xx,yy)&3)===0)g=lid[';'];if(env.blackout&&!e.flash)level=Math.max(1,level-1);}
+         if(!a&&!carrier&&!pickup&&!target&&!e.active&&(e.type==='terminal'||e.type==='generator'||e.type==='crate'||e.type==='door'||e.type==='switch'||e.type==='beacon')){if(g===lid['#']||g===lid['%']||g===lid['|']||g===lid['-']||g===lid['='])col=e.type==='crate'?16:12;}
+         if(pickup&&!'PSCA'.includes(symbols[g])){col=e.type==='ammo'?15:16;level=Math.min(level,4);}
+         if(!a&&!carrier&&!pickup&&e.type!=='exit'&&'|#%=-'.includes(symbols[g])){col=e.type==='crate'?16:12;level=Math.min(level,5);}
+         if(carrier&&role===3)col=e.flightState==='drop'?4:e.flightState==='disabled'?3:(Math.floor((reduce?0:t)*4)&1)?7:3;
+       const tile=idx(col,level,g);work[yy*tw+xx]=lite?tile:d>13?fog[1][tile]:d>6.5?fog[0][tile]:tile;
+     }
+     rasterSprite(this,work,tw,th,x0,y0,sw,sh,d,carrier,lite);
+     }else{
      for(let x=left;x<right;x++){if(this.depth[x]+.08<d&&!carrier)continue;
        const xx=clamp((tw*(x+.5-x0)/sw)|0,0,tw-1);
        for(let y=lo;y<hi;y++){
@@ -631,11 +706,12 @@ export class Renderer{
          if(!a&&!carrier&&!pickup&&!target&&!e.active&&(e.type==='terminal'||e.type==='generator'||e.type==='crate'||e.type==='door'||e.type==='switch'||e.type==='beacon')){if(g===lid['#']||g===lid['%']||g===lid['|']||g===lid['-']||g===lid['='])col=e.type==='crate'?16:12;}
          if(pickup&&!'PSCA'.includes(symbols[g])){col=e.type==='ammo'?15:16;level=Math.min(level,4);}
          if(!a&&!carrier&&!pickup&&e.type!=='exit'&&'|#%=-'.includes(symbols[g])){col=e.type==='crate'?16:12;level=Math.min(level,5);}
-         if(carrier&&role===3)col=e.flightState==='drop'?4:e.flightState==='disabled'?3:(Math.floor(t*4)&1)?7:3;
+         if(carrier&&role===3)col=e.flightState==='drop'?4:e.flightState==='disabled'?3:(Math.floor((reduce?0:t)*4)&1)?7:3;
          const tile=idx(col,level,g);tiles[y*cols+x]=lite?tile:d>13?fog[1][tile]:d>6.5?fog[0][tile]:tile;
        }
      }
-     const xc=Math.floor(mid),yc=Math.floor(y0-1.7+(Math.sin(t*4)*.42));
+     }
+     const xc=Math.floor(mid),yc=Math.floor(y0-1.7+(Math.sin((reduce?0:t)*4)*.42));
      if(pickup&&xc>1&&xc<cols-1&&yc>=0&&yc<rows&&this.depth[xc]+.1>=d){tiles[yc*cols+xc]=idx(tint,6,lid[e.type==='ammo'?'A':e.weaponId==='pistol'?'P':e.weaponId==='scattergun'?'S':'C']);}
      if(target&&xc>1&&xc<cols-2&&yc>1&&yc<rows&&this.depth[xc]+.35>=d){
        tiles[yc*cols+xc]=idx(4,7,lid['!']);tiles[yc*cols+xc-1]=idx(4,6,lid['[']);tiles[yc*cols+xc+1]=idx(4,6,lid[']']);
@@ -643,7 +719,7 @@ export class Renderer{
      if(carrier&&['alert','arrive','drop','depart'].includes(e.flightState)){
        const drop=e.flightState==='drop',count=drop?6:3,span=Math.max(2,sw*.22);
        for(let j=0;j<count;j++){
-         const f=((t*.7+j/count)%1),xx=Math.floor(mid+(j%2?-1:1)*span*(1-f*.38)),yy=Math.floor(y0+sh+f*Math.max(1,ground-y0-sh));
+         const f=(((reduce?0:t)*.7+j/count)%1),xx=Math.floor(mid+(j%2?-1:1)*span*(1-f*.38)),yy=Math.floor(y0+sh+f*Math.max(1,ground-y0-sh));
          if(xx>=0&&xx<cols&&yy>=0&&yy<rows&&(this.depth[xx]+.08>=d||yy<this.wallLo[xx]||yy>=this.wallHi[xx]))tiles[yy*cols+xx]=idx(drop?4:7,5+(j%2),lid[drop?'*':'.']);
        }
        const ay=Math.floor(y0-1);if(xc>0&&xc<cols-1&&ay>=0&&ay<rows&&(this.depth[xc]+.08>=d||ay<this.wallLo[xc]))tiles[ay*cols+xc]=idx(4,7,lid['!']);
@@ -655,35 +731,35 @@ export class Renderer{
        const py=y0+sh*.40+(fade*sh*.32),rise=charge?.36:attack?.38:.52;
        const count=fade>0?10:12,col=charge?4:fade>0?1:3;
        for(let j=0;j<count;j++){
-         const angle=(j/count)*TAU+t*(charge?2.5:fade>0?.8:.4),x=Math.floor(mid+Math.cos(angle)*ring),y=Math.floor(py+Math.sin(angle)*ring*rise);
+         const angle=(j/count)*TAU+(reduce?0:t)*(charge?2.5:fade>0?.8:.4),x=Math.floor(mid+Math.cos(angle)*ring),y=Math.floor(py+Math.sin(angle)*ring*rise);
          if(x<0||x>=cols||y<0||y>=rows||this.depth[x]+.1<d||fade>0&&h32(j,Math.floor(fade*6))<fade*245)continue;
          tiles[y*cols+x]=idx(col,charge?6:fade>0?Math.max(2,6-(fade*5|0)):5,lid[charge?'+':fade>0?'.':'*']);
        }
        if(charge&&xc>=0&&xc<cols&&yc>=0&&yc<rows&&this.depth[xc]+.1>=d)tiles[yc*cols+xc]=idx(4,7,lid['!']);
      }
    }
-   if(state.effects?.length)worldEffects(this,state.effects,p,c,s,fx,fy,hz,t);
+   if(state.effects?.length)worldEffects(this,state.effects,p,c,s,fx,fy,hz,reduce?0:t);
    if(env.anomalyPhase==='active'||env.anomalyPhase==='warning'){
      const a=(state.entities||[]).find(e=>e.type==='hazard')||(state.entities||[]).find(e=>e.type==='beacon');
      if(a){const count=env.anomalyPhase==='active'?12:5;
-       for(let j=0;j<count;j++){const angle=j*TAU/count+t*.65,rad=.35+(j%3)*.34,
+       for(let j=0;j<count;j++){const angle=j*TAU/count+(reduce?0:t)*.65,rad=.35+(j%3)*.34,
          xw=a.x+Math.cos(angle)*rad,yw=a.y+Math.sin(angle)*rad,rx=xw-p.x,ry=yw-p.y,d=rx*c+ry*s,q=-rx*s+ry*c;
          if(d<.16||d>20)continue;const x=Math.floor(cols*.5+q*fx/d),y=Math.floor(hz+(.50-.24-(j%4)*.11)*fy/d);
          if(x>=0&&x<cols&&y>=0&&y<rows&&this.depth[x]+.08>=d)tiles[y*cols+x]=idx(env.anomalyPhase==='active'?7:8,5+(j%2),lid[j%2?'*':'+']);
        }
      }
    }
-   const pix=this.pixels,stride=cols*this.rw,rw=this.rw,rh=this.rh,scale=this.dense?2:1,src=this.dense?getFineAtlas():atlas,tileSize=rw*rh;
+   const pix=this.pixels,stride=cols*this.rw,rw=this.rw,rh=this.rh,scale=this.dense?2:1;
    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
      const tile=tiles[y*cols+x];if(tile===65535)continue;
      const g=tile%tileN,light=((tile/tileN)|0)&7,mark=symbols[g],shadow=light<=1&&(mark===' '||mark==='.');
      const transparent=light>=5&&'!+*.:'.includes(mark);
-     let si=tile*tileSize,j=y*rh*stride+x*rw;
+     const si=tile*TILEPIX;let j=y*rh*stride+x*rw;
      for(let yy=0;yy<rh;yy++,j+=stride){
-       for(let xx=0;xx<rw;xx++,si++){
+       for(let xx=0;xx<rw;xx++){
          const at=j+xx;
          if(shadow)pix[at]=0xff000000|((pix[at]&0xfefefe)>>>1);
-         else if(!transparent||(MICRO[g][Math.floor(yy/scale)]||0)&(4>>Math.floor(xx/scale)))pix[at]=src[si];
+         else if(!transparent||(MICRO[g][Math.floor(yy/scale)]||0)&(4>>Math.floor(xx/scale)))pix[at]=atlas[si+((yy/scale)|0)*4+((xx/scale)|0)];
        }
      }
    }

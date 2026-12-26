@@ -1,7 +1,8 @@
-import { Game, WEAPONS } from './game.js?v=0.8.0';
-import { Renderer } from './render.js?v=0.8.0';
-import { GameAudio } from './audio.js?v=0.8.0';
-import { Viewmodel } from './viewmodel.js?v=0.8.0';
+import { Game, WEAPONS } from './game.js?v=1.0.0';
+import { Renderer } from './render.js?v=1.0.0';
+import { GameAudio } from './audio.js?v=1.0.0';
+import { Viewmodel } from './viewmodel.js?v=1.0.0';
+import { CampaignSaves } from './persistence.js?v=1.0.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
@@ -12,13 +13,51 @@ const input = {forward:0, strafe:0, turn:0};
 let moveX=0, moveY=0, look=0, pitch=0, last=0, previous='', muted=false;
 let sprintPointer=null, pulsePointer=null, pulseHeld=false, feedbackUntil=0, feedback='', lastStage=0;
 let overlayElapsed=0, hitchCount=0,lastP95=0;
-let accumulator=0, hudElapsed=0, frames=0, fpsTime=0, measuredFps=0, renderElapsed=0, rafSamples=[], firstFrame=true;
+let accumulator=0, hudElapsed=0, frames=0, radarAt=-100, radarStage=-1, fpsTime=0, measuredFps=0, renderElapsed=0, rafSamples=[], firstFrame=true;
 let movePointer=null, lookPointer=null, lookX=0, lookY=0, dragPointer=null, mouseX=0, mouseY=0;
 const overlay=$('overlay'), canvas=$('screen'), body=document.body;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const isTouch=()=>matchMedia('(any-pointer: coarse)').matches;
 const storage={get(key, def){try{return localStorage.getItem(key)??def;}catch{return def}},set(key,v){try{localStorage.setItem(key,v)}catch{}}};
 let best=Number(storage.get('neon-veil-best','0'))||0;
+const saves=new CampaignSaves(payload=>{
+ try{const probe=new Game();return probe.importSave?.(payload)===true;}catch{return false;}
+});
+let saveNoticeUntil=0,confirming=false,startReady=true;
+let sensitivity=clamp(Number(storage.get('neon-veil-sensitivity','100'))||100,25,200)/100;
+let reduced=storage.get('neon-veil-reduced-motion','0')==='1';
+let difficulty=storage.get('neon-veil-difficulty','normal');
+if(!['easy','normal','hard'].includes(difficulty))difficulty='normal';
+game.setDifficulty?.(difficulty);
+function refreshSaveUI(){
+ const button=$('continueButton');
+ if(button){const disabled=!saves.available||!startReady,title=saves.available?'Возобновить с контрольной точки':saves.statusText;if(button.disabled!==disabled)button.disabled=disabled;if(button.title!==title)button.title=title;}
+ setText('saveStatus',saves.statusText);
+}
+function persistCheckpoint(){
+ try{
+  const data=game.exportSave?.();
+  if(data&&saves.put(data)){saveNoticeUntil=game.time+4;refreshSaveUI();}
+ }catch{/* storage and game validation cannot interrupt the campaign */}
+}
+function resetCampaign(){
+ closeNewConfirm();clearInput();unlockAudio();saves.clear();refreshSaveUI();
+ game.setDifficulty?.(difficulty);game.restart();syncMotion();
+}
+function closeNewConfirm(){
+ confirming=false;setVisible($('newGameConfirm'),false);
+}
+function requestNewCampaign(){
+ if(saves.available){confirming=true;setVisible($('newGameConfirm'),true);$('cancelNewGame')?.focus();return;}
+ resetCampaign();
+}
+function syncMotion(){
+ game.reducedMotion=reduced;
+ renderer.setReducedMotion?.(reduced);firstFrame=true;
+ viewmodel.setReducedMotion?.(reduced);
+}
+syncMotion();
+
 muted=storage.get('neon-veil-muted','0')==='1';
 const audio=new GameAudio();
 let volume=clamp(Number(storage.get('neon-veil-volume','65'))||0,0,100);
@@ -30,11 +69,12 @@ for(const el of document.querySelectorAll('[data-slot]'))el.addEventListener('cl
 audio.setVolume(volume/100);audio.setMuted(muted);
 game.onEvent=(event,detail)=>{
   audio.event(event,detail,game);
+  if(['stage','checkpoint','blackout','power-restore','anomaly-warning','anomaly-pulse','machinery','door','loot','victory','damage','hurt'].includes(event))hudElapsed=.25;
   viewmodel.event?.(event,detail);
   if(event==='pulse'&&!(feedback==='banish'&&game.time<feedbackUntil)){feedback=detail?.hit?'hit':'pulse';feedbackUntil=game.time+.19;}
   if(event==='banish'){feedback='banish';feedbackUntil=game.time+.28;}
   if(event==='blocked'||event==='dry'){feedback='blocked';feedbackUntil=game.time+.24;}
-  if(event==='start'||event==='stage'||event==='checkpoint'){feedback='';feedbackUntil=0;}if(event==='start'){hitchCount=0;lastP95=0;}
+  if(event==='start'||event==='stage'||event==='checkpoint'){feedback='';feedbackUntil=0;}if(event==='checkpoint')persistCheckpoint();if(event==='victory'){saves.clear();refreshSaveUI();}if(event==='start'){hitchCount=0;lastP95=0;}
 };
 function soundToggle(){
   muted=!muted;storage.set('neon-veil-muted',muted?'1':'0');
@@ -48,13 +88,29 @@ $('muteButton')?.addEventListener('click',soundToggle);
 const qualityInput=$('graphicsQuality'), volumeInput=$('volume');
 function applyQuality(next){
   if(!['auto','low','medium','high'].includes(next))return;
-  quality=next;storage.set('neon-veil-quality',quality);renderer.setQuality?.(quality);viewmodel.setQuality?.(quality);
+  quality=next;storage.set('neon-veil-quality',quality);renderer.setQuality?.(quality);viewmodel.setQuality?.(quality);firstFrame=true;
   setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));
 }
 if(qualityInput){qualityInput.value=quality;qualityInput.addEventListener('change',()=>applyQuality(qualityInput.value))}
 if(volumeInput){volumeInput.value=volume;volumeInput.addEventListener('input',()=>{volume=clamp(Number(volumeInput.value),0,100);storage.set('neon-veil-volume',String(volume));audio.setVolume(volume/100)})}
 applyQuality(quality);
-$('restartButton')?.addEventListener('click',()=>{clearInput();unlockAudio();game.restart()});
+$('restartButton')?.addEventListener('click',requestNewCampaign);
+$('confirmNewGame')?.addEventListener('click',()=>{if(confirming)resetCampaign()});
+$('cancelNewGame')?.addEventListener('click',()=>{closeNewConfirm();$('startButton')?.focus()});
+$('continueButton')?.addEventListener('click',()=>{
+ if(game.status!=='menu'||!saves.available||!startReady)return;
+ closeNewConfirm();clearInput();
+ let ok=false;try{ok=game.importSave?.(saves.snapshot())===true}catch{}
+ if(ok){syncMotion();unlockAudio();refreshSaveUI();}
+ else{saves.reject();refreshSaveUI();}
+});
+const sensitivityControl=$('sensitivity');
+if(sensitivityControl){sensitivityControl.value=Math.round(sensitivity*100);sensitivityControl.addEventListener('input',()=>{sensitivity=clamp(Number(sensitivityControl.value)||100,25,200)/100;storage.set('neon-veil-sensitivity',String(Math.round(sensitivity*100)));});}
+const reducedControl=$('reducedMotion');
+if(reducedControl){reducedControl.checked=reduced;reducedControl.addEventListener('change',()=>{reduced=!!reducedControl.checked;storage.set('neon-veil-reduced-motion',reduced?'1':'0');syncMotion();});}
+const difficultyControl=$('difficulty');
+if(difficultyControl){difficultyControl.value=difficulty;difficultyControl.addEventListener('change',()=>{const v=difficultyControl.value;if(game.status==='menu'&&['easy','normal','hard'].includes(v)){difficulty=v;storage.set('neon-veil-difficulty',v);game.setDifficulty?.(v);}});}
+
 function clearInput(){
   keys.clear();pulseHeld=false;pulsePointer=null;sprintPointer=null;moveX=moveY=look=pitch=accumulator=0;movePointer=lookPointer=dragPointer=null;
   const knob=$('moveKnob');
@@ -71,16 +127,17 @@ function activeAction(action){
 }
 const startButton=$('startButton');
 if(viewmodel.ready && typeof viewmodel.ready.then==='function'){
-  startButton.disabled=true;
-  const unlock=()=>{startButton.disabled=false;setText('assetStatus','')};
+  startReady=false;startButton.disabled=true;refreshSaveUI();
+  const unlock=()=>{startReady=true;startButton.disabled=false;setText('assetStatus','');refreshSaveUI()};
   setText('assetStatus','Загрузка моделей…');viewmodel.ready.then(ok=>{unlock();if(!ok)setText('assetStatus','Часть моделей недоступна')},unlock);
 }
 startButton?.addEventListener('click',()=>{
+  if(!startReady||confirming)return;
+  if(game.status==='menu'||game.status==='victory'){requestNewCampaign();return;}
   unlockAudio();clearInput();
   if(game.status==='paused')game.resume();
-  else if(game.status==='menu') game.start();
-  else if(game.status==='dead'&&game.checkpoint&&typeof game.restartCheckpoint==='function')game.restartCheckpoint();
-  else game.restart();
+  else if(game.status==='dead'&&game.checkpoint&&typeof game.restartCheckpoint==='function'){game.restartCheckpoint();syncMotion();}
+  else requestNewCampaign();
 });
 $('pauseButton')?.addEventListener('click',togglePause);
 $('fullscreenButton')?.addEventListener('click',async()=>{
@@ -101,6 +158,7 @@ for(const kind of ['pointerup','pointercancel','lostpointercapture'])sprintButto
 document.addEventListener('keydown',e=>{
   const controls=['Digit1','Digit2','KeyQ','KeyR','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','Escape','KeyP'];
   if(controls.includes(e.code) && (game.status==='playing'||e.code==='Escape'))e.preventDefault();
+  if(e.code==='Escape'&&confirming){closeNewConfirm();$('startButton')?.focus();return;}
   if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)togglePause();return}
   if(game.status!=='playing')return;
   keys.add(e.code);
@@ -128,9 +186,9 @@ canvas.addEventListener('pointerdown',e=>{
   dragPointer=e.pointerId;mouseX=e.clientX;mouseY=e.clientY;
   try{canvas.setPointerCapture(e.pointerId)}catch{}
 });
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&game.status==='playing'){look+=e.movementX*.0029;pitch-=e.movementY*.0018}});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&game.status==='playing'){look+=e.movementX*.0029*sensitivity;pitch-=e.movementY*.0018*sensitivity}});
 canvas.addEventListener('pointermove',e=>{
-  if(dragPointer===e.pointerId&&document.pointerLockElement!==canvas){look+=(e.clientX-mouseX)*.006;pitch-=(e.clientY-mouseY)*.004;mouseX=e.clientX;mouseY=e.clientY}
+  if(dragPointer===e.pointerId&&document.pointerLockElement!==canvas){look+=(e.clientX-mouseX)*.006*sensitivity;pitch-=(e.clientY-mouseY)*.004*sensitivity;mouseX=e.clientX;mouseY=e.clientY}
 });
 canvas.addEventListener('pointerup',e=>{if(dragPointer===e.pointerId){dragPointer=null}});
 canvas.addEventListener('pointercancel',()=>{dragPointer=null});
@@ -152,17 +210,22 @@ function endMove(e){if(movePointer!==e.pointerId)return;movePointer=null;moveX=m
 pad?.addEventListener('pointerup',endMove);pad?.addEventListener('pointercancel',endMove);pad?.addEventListener('lostpointercapture',endMove);
 const lookPad=$('lookPad');
 lookPad?.addEventListener('pointerdown',e=>{if(game.status!=='playing'||lookPointer!==null)return;e.preventDefault();lookPointer=e.pointerId;lookX=e.clientX;lookY=e.clientY;lookPad.setPointerCapture(e.pointerId)});
-lookPad?.addEventListener('pointermove',e=>{if(lookPointer===e.pointerId){look+=(e.clientX-lookX)*.007;pitch-=(e.clientY-lookY)*.003;lookX=e.clientX;lookY=e.clientY}});
+lookPad?.addEventListener('pointermove',e=>{if(lookPointer===e.pointerId){look+=(e.clientX-lookX)*.007*sensitivity;pitch-=(e.clientY-lookY)*.003*sensitivity;lookX=e.clientX;lookY=e.clientY}});
 function endLook(e){if(lookPointer===e.pointerId)lookPointer=null}
 lookPad?.addEventListener('pointerup',endLook);lookPad?.addEventListener('pointercancel',endLook);lookPad?.addEventListener('lostpointercapture',endLook);
 function setText(id,value){const el=$(id);if(el&&el.textContent!==String(value))el.textContent=String(value)}
-function setVisible(el,visible){el?.classList.toggle('hidden',!visible);if(el)el.hidden=!visible}
+function setVisible(el,visible){if(!el)return;const hiding=!visible;if(el.hidden!==hiding)el.hidden=hiding;if(el.classList.contains?.('hidden')!==hiding)el.classList.toggle('hidden',hiding)}
+function setData(el,key,value){if(el&&el.dataset[key]!==String(value))el.dataset[key]=String(value)}
+function setAttr(el,key,value){if(el&&el.getAttribute?.(key)!==String(value))el.setAttribute(key,String(value))}
 let radarKey='', radarBackground=null;
 function drawRadar(){
   const c=$('radar');if(!c||!game.map||!game.player)return;
+  const now=game.time||0,stage=game.stage||1;
+  if(radarStage===stage&&now>=radarAt&&now-radarAt<(quality==='low'?.22:.12))return;
+  radarStage=stage;radarAt=now;
   const ctx=c.getContext('2d'), size=c.width, w=game.map[0].length,h=game.map.length;
   const step=Math.min((size-12)/w,(size-12)/h), ox=(size-w*step)/2, oy=(size-h*step)/2;
-  const key=game.map.join('|')+'|'+size;
+  const key=(game.mapRevision||0)+'|'+stage+'|'+size;
   if(key!==radarKey){
     radarKey=key;
     radarBackground=document.createElement('canvas');radarBackground.width=radarBackground.height=size;
@@ -190,38 +253,66 @@ function drawRadar(){
   ctx.save();ctx.translate(ox+p.x*step,oy+p.y*step);ctx.rotate(p.angle);ctx.fillStyle='#fff';
   ctx.beginPath();ctx.moveTo(step*.89,0);ctx.lineTo(-step*.54,step*.54);ctx.lineTo(-step*.54,-step*.54);ctx.closePath();ctx.fill();ctx.restore();
 }
+let lastHealth='',lastEnergy='';
 function updateMeters(p){
   setText('hp',Math.max(0,Math.round(p.hp??100)));setText('energy',Math.max(0,Math.round(p.energy??100)));
-  $('hud')?.style.setProperty('--health',clamp((p.hp??100),0,100)+'%');
-  $('hud')?.style.setProperty('--energy',clamp((p.energy??100),0,100)+'%');
+  const hp=Math.round(clamp((p.hp??100),0,100)*10)/10+'%',energy=Math.round(clamp((p.energy??100),0,100)*10)/10+'%';
+  if(hp!==lastHealth){lastHealth=hp;$('hud')?.style.setProperty('--health',hp);}
+  if(energy!==lastEnergy){lastEnergy=energy;$('hud')?.style.setProperty('--energy',energy);}
 }
 function showState(){
   const playing=game.status==='playing';
   if(previous!==game.status){
-    previous=game.status;
+    previous=game.status;firstFrame=true;closeNewConfirm();
+    setVisible($('continueButton'),game.status==='menu');
+    if(difficultyControl){difficultyControl.disabled=game.status!=='menu';difficultyControl.value=game.status==='menu'?difficulty:(game.difficulty||difficulty);}
+    setVisible($('restartButton'),game.status==='paused'||(game.status==='dead'&&!!game.checkpoint));
+    refreshSaveUI();
+    if(game.status==='victory'&&saves.available){saves.clear();refreshSaveUI();}
     setVisible(overlay,!playing);setVisible($('hud'),playing||game.status==='paused');setVisible($('touchControls'),playing);
     body.dataset.state=game.status;
     if(!playing){releaseMouse();clearInput()}
     if(game.status==='victory'||game.status==='dead'){
       best=Math.max(best,game.score||0);storage.set('neon-veil-best',String(best));
     }
-    if(game.status==='menu'){setText('overlayTitle','NEON VEIL');setText('overlayText','Убежище С-17 эвакуировано. Последний сигнал с объекта «Предел» оборвался, аварийный выход закрыт. Пройдите вымерший узел, изучите лабораторию и доберитесь до промзоны.');setText('startButton','Начать эвакуацию')}
+    if(game.status==='menu'){setText('overlayTitle','NEON VEIL');setText('overlayText','Убежище С-17 эвакуировано. Последний сигнал с объекта «Предел» оборвался, аварийный выход закрыт. Пройдите вымерший узел, изучите лабораторию и доберитесь до промзоны.');setText('startButton','Новая кампания')}
     if(game.status==='paused'){setText('overlayTitle','ПАУЗА');setText('overlayText','Операция приостановлена. Тьма подождёт.');setText('startButton','Продолжить')}
     if(game.status==='dead'){setText('overlayTitle','СИГНАЛ ПОТЕРЯН');setText('overlayText','Очки: '+game.score+' · Рекорд: '+best+(game.checkpoint?' · Контрольная точка: '+(game.checkpoint.stageName||game.stageName):''));setText('startButton',game.checkpoint?'С контрольной точки':'Повторить')}
     if(game.status==='victory'){setText('overlayTitle','СИГНАЛ ВОССТАНОВЛЕН');setText('overlayText','Операция завершена. Очки: '+game.score+' · Рекорд: '+best);setText('startButton','Новая операция')}
   }
   const p=game.player||{};
+  // The full menu/settings panel is display:none during play. Do not mutate its
+  // campaign route (:has selectors), form controls and live regions at HUD cadence.
+  if(!playing){
+   const cp=game.status==='menu'?saves.value:game.checkpoint;
+   const chapter=Number(cp?.chapter||cp?.stage||cp?.checkpoint?.stage)||game.stage||1;
+   const total=Number(game.totalStages)||6;
+   setText('campaignProgress',game.status==='victory'?'Кампания завершена · '+total+'/'+total:'Глава '+clamp(chapter,1,total)+' из '+total+(game.stageName&&game.status!=='menu'?' · '+game.stageName:''));
+   setData($('campaignProgress'),'stage',clamp(chapter,1,total));
+   const elapsedSec=Math.max(0,Math.floor(game.elapsed||0)),clockText=Math.floor(elapsedSec/60)+':'+String(elapsedSec%60).padStart(2,'0');
+   const difficultyLabel=({easy:'Сюжет',normal:'Норма',hard:'Испытание'})[game.difficulty]||'Норма';
+   setText('sessionStats',game.status==='menu'?'Рекорд: '+best:
+     'Очки: '+(game.score||0)+' · '+difficultyLabel+' · '+clockText+' · '+(game.status==='victory'?'Главы '+(game.stagesCleared||total)+'/'+total:'Глава '+(game.stage||1)+'/'+total));
+  }
+  setText('hudSaveStatus',game.time<saveNoticeUntil?(saves.state==='saved'?'Точка сохранена':saves.state==='memory'?'Точка только в этой вкладке':''):'');
+  // Menu, death and final screens don't show a live radar/HUD.
+  if(game.status!=='playing'&&game.status!=='paused'){
+    setText('perfSummary',measuredFps?measuredFps+' FPS · p95 '+lastP95+' мс · задержки >50 мс: '+hitchCount:'');
+    setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));
+    return;
+  }
+
   updateMeters(p);
   const threat=(game.actors||[]).filter(e=>e.alive&&e.alert>0&&Math.hypot(e.x-p.x,e.y-p.y)<9);
   const imminent=threat.some(e=>e.charge>0);
   setText('threatText',imminent?'АТАКА':threat.length?'КОНТАКТ ×'+threat.length:'ТИХО');
-  $('threatReadout').dataset.danger=imminent?'attack':threat.length?'alert':'quiet';
+  setData($('threatReadout'),'danger',imminent?'attack':threat.length?'alert':'quiet');
   const alarm=game.alarm||{},carrier=(game.entities||[]).find(e=>e.type==='carrier'&&e.alive);
   const state=alarm.state||carrier?.flightState||'patrol';
   const alarmNames={patrol:'Воздушный патруль',quiet:'Воздушный патруль',idle:'Воздушный патруль',alert:'ОБНАРУЖЕНЫ · вызов',called:'ОБНАРУЖЕНЫ · вызов',arrive:'НОСИТЕЛЬ ПРИБЛИЖАЕТСЯ',incoming:'НОСИТЕЛЬ ПРИБЛИЖАЕТСЯ',drop:'ВЫСАДКА ПОДКРЕПЛЕНИЯ',active:'ПОДКРЕПЛЕНИЕ В СЕКТОРЕ',depart:'Носитель отходит',departed:'Носитель покинул сектор',disabled:'Носитель отключён',clear:'Тревога снята',done:'Подкрепление прибыло',complete:'Подкрепление прибыло',cooldown:'Повторный сигнал'};
   const pending=Number(alarm.remaining)||0,hot=['alert','arrive','drop','incoming','called','active'].includes(state);
   setText('alarmText',(alarmNames[state]||'В секторе тревога')+(pending>.01?' · '+Math.ceil(pending)+'с':''));
-  $('alarmReadout').dataset.alarm=hot?'hot':state==='disabled'||state==='clear'?'clear':'quiet';
+  setData($('alarmReadout'),'alarm',hot?'hot':state==='disabled'||state==='clear'?'clear':'quiet');
   setText('alarmCount',Number(alarm.spawned)>0?'Подкрепление: '+alarm.spawned:'');
   const env=game.environment||{},phase=env.anomalyPhase||'idle',remaining=Math.max(0,Number(env.anomalyRemaining)||0);
   const seconds=remaining>.01?' · '+Math.ceil(remaining)+'с':'';
@@ -232,7 +323,7 @@ function showState(){
   else if(env.blackout){envText='ПИТАНИЕ ОТКЛЮЧЕНО';envDetail='В секторе темно';envState='danger';}
   else if(env.power<.9){envText='Низкое напряжение';envDetail='Питание '+Math.round(clamp(env.power,0,1)*100)+'%';envState='warning';}
   else if(env.stageTag==='annex'){envText='Питание восстановлено';envDetail='Система активна';envState='clear';}
-  if(environment){environment.dataset.environment=envState;setText('environmentText',envText);setText('environmentDetail',envDetail);setVisible(environment,!!envText);}
+  if(environment){setData(environment,'environment',envState);setText('environmentText',envText);setText('environmentDetail',envDetail);setVisible(environment,!!envText);}
   const security=game.security;
   const guards=Number.isFinite(security)?security:security?.remaining??0;
   setText('securityText',guards>0?'Выход закрыт · '+(security&&game.securityText?game.securityText:guards):'');
@@ -245,21 +336,21 @@ function showState(){
   setText('activeWeapon',name);setText('ammoCount',String(game.ammo??0));setText('ammoReserve','/ '+(game.reserve??0));
   setText('toolState',toolState==='reload'?'ПЕРЕЗАРЯДКА':game.ammo===0?'НЕТ ПАТРОНОВ':toolState==='interact'?'КОНТАКТ':ready?'ГОТОВ':'ВОССТАНОВЛЕНИЕ');
   const slots=$('weaponSlots');
-  if(slots)for(const el of slots.querySelectorAll('[data-slot]')){const owned=!!game.loadout?.[el.dataset.slot]?.owned;el.dataset.owned=String(owned);el.disabled=!owned;el.setAttribute('aria-pressed',String(el.dataset.slot===id));}
-  const rb=$('reloadButton');if(rb)rb.disabled=toolState==='reload'||!(game.reserve>0);
+  if(slots)for(const el of slots.querySelectorAll('[data-slot]')){const owned=!!game.loadout?.[el.dataset.slot]?.owned;setData(el,'owned',owned);if(el.disabled!==!owned)el.disabled=!owned;setAttr(el,'aria-pressed',el.dataset.slot===id);}
+  const rb=$('reloadButton');if(rb){const disabled=toolState==='reload'||!(game.reserve>0);if(rb.disabled!==disabled)rb.disabled=disabled;}
 
-  $('toolReadout').dataset.ready=String(ready);
+  setData($('toolReadout'),'ready',ready);
   if(lastStage!==game.stage){lastStage=game.stage;setText('districtName',game.stageName||'');}
-  $('crosshair').dataset.feedback=game.time<feedbackUntil?feedback:'';
-  $('crosshair').dataset.ready=String(ready);
-  $('hud').dataset.damage=String(p.hit>.1);$('hud').dataset.sprint=String(!!p.sprinting);$('hud').dataset.exhausted=String(!!p.sprintBlocked);
-  sprintButton?.classList.toggle('active',!!p.sprinting);sprintButton?.setAttribute('aria-pressed',String(!!p.sprinting));
+  setData($('crosshair'),'feedback',game.time<feedbackUntil?feedback:'');
+  setData($('crosshair'),'ready',ready);
+  setData($('hud'),'damage',p.hit>.1);setData($('hud'),'sprint',!!p.sprinting);setData($('hud'),'exhausted',!!p.sprintBlocked);
+  sprintButton?.classList.toggle('active',!!p.sprinting);setAttr(sprintButton,'aria-pressed',!!p.sprinting);
   $('pulseButton')?.classList.toggle('unready',!ready);
   $('interactButton')?.classList.toggle('active',!!game.prompt);
 
-  setText('stage',String(game.stage??1).padStart(2,'0')+'/'+String(game.totalStages||3).padStart(2,'0'));setText('score',String(game.score??0).padStart(5,'0'));
+  setText('stage',String(game.stage??1).padStart(2,'0')+'/'+String(game.totalStages||6).padStart(2,'0'));setText('score',String(game.score??0).padStart(5,'0'));
   setText('objective',game.objective||'');setText('message',game.message||'');setText('prompt',game.prompt||'');
-  setText('questDetails',game.questDetails||game.stageName||'');setVisible($('restartButton'),game.status==='paused'||(game.status==='dead'&&!!game.checkpoint));
+  setText('questDetails',game.questDetails||game.stageName||'');
   setText('fps',measuredFps||'—');setText('perfSummary',measuredFps?measuredFps+' FPS · p95 '+lastP95+' мс · задержки >50 мс: '+hitchCount:'');setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));drawRadar();
 }
 // Independent fixed-step simulation; rendering and HUD are decoupled.
@@ -282,9 +373,9 @@ function update(now){
     }
   }else accumulator=0;
   audio.update(game,dt);
-  // The GPU path draws once per frame; menu/paused only 15 fps.
+  // Draw active scenes once per frame, static menu/pause only on change. A resize or preference invalidates the frozen frame.
   renderElapsed+=dt;
-  if(game.map&&game.player&&(playing||firstFrame||renderElapsed>=1/15)){
+  if(game.map&&game.player&&(playing||firstFrame)){
     const frameDt=Math.min(.14,renderElapsed);renderer.draw(game,frameDt);
     overlayElapsed+=frameDt;
     if(renderer.stats?.backend!=='Canvas 2D'||overlayElapsed>=1/(quality==='low'?24:30)||firstFrame){viewmodel.draw(game,Math.min(.14,overlayElapsed));overlayElapsed=0;}
@@ -294,10 +385,10 @@ function update(now){
   if(playing&&elapsed>0&&elapsed<.5){frames++;fpsTime+=elapsed;rafSamples.push(elapsed);if(fpsTime>=1){measuredFps=Math.round(frames/fpsTime);frames=fpsTime=0;const sorted=rafSamples.sort((a,b)=>a-b);document.body.dataset.fps=String(measuredFps);lastP95=Math.round((sorted[Math.floor((sorted.length-1)*.95)]||0)*1000);document.body.dataset.p95Ms=String(lastP95);rafSamples=[];}}
   else if(!playing){frames=fpsTime=0;rafSamples=[];}
   hudElapsed+=dt;
-  if(previous!==game.status||hudElapsed>=.10){showState();hudElapsed=0;}
+  if(previous!==game.status||hudElapsed>=(playing&&quality==='low'?.16:.10)){showState();hudElapsed=0;}
   requestAnimationFrame(update);
 }
-const resize=()=>{renderer.resize();viewmodel.resize()};
+const resize=()=>{renderer.resize();viewmodel.resize();firstFrame=true};
 window.addEventListener('resize',resize);
 window.addEventListener('orientationchange',resize);
 resize();

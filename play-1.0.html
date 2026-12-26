@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171a1d">
+  <meta name="description" content="NEON VEIL — оригинальный индустриальный ASCII-хоррор. Покиньте эвакуированное убежище, пройдите лабораторию и доберитесь до аварийного выхода из промзоны.">
+  <title>NEON VEIL 1.0 — Разлом</title>
+  <link rel="stylesheet" href="./style.css?v=1.0.0">
+</head>
+<body data-state="menu">
+  <main id="shell" aria-label="NEON VEIL">
+    <canvas id="screen" aria-label="Игровое поле"></canvas>
+    <canvas id="viewmodel" aria-hidden="true"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-brand"><span class="diamond"></span><span>NEON//VEIL</span></div>
+        <div class="hud-sector"><span class="hud-label">Глава</span><strong id="stage">01</strong></div>
+        <div class="hud-score"><span class="hud-label">Очки</span><strong id="score">000</strong></div>
+        <div id="threatReadout"><span class="hud-label">Угроза</span><strong id="threatText">ТИХО</strong></div>
+        <div class="hud-perf" title="Частота кадров"><strong id="fps">—</strong><span class="hud-label">FPS</span></div>
+      </div>
+      <div id="hudSaveStatus" role="status" aria-live="polite"></div>
+      <section class="mission" aria-label="Текущее задание">
+        <div class="mission-caption"><span aria-hidden="true">◇</span> ЗАДАНИЕ</div>
+        <div id="districtName"></div>
+        <div id="objective" aria-live="polite"></div>
+        <div id="questDetails"></div>
+        <div id="alarmReadout" aria-label="Воздушная тревога" data-alarm="quiet"><i aria-hidden="true">◇</i><div><strong id="alarmText">Воздушный патруль</strong><small id="alarmCount"></small></div></div>
+        <div id="securityText"></div>
+        <div id="environmentReadout" data-environment="quiet" role="status" aria-live="polite"><span class="env-marker" aria-hidden="true">◈</span><div><strong id="environmentText"></strong><small id="environmentDetail"></small></div></div>
+      </section>
+      <figure class="radar-panel"><figcaption>СХЕМА · СЕКТОР</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
+      <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+      <div id="toolReadout" aria-label="Состояние оружия"><span id="activeWeapon">VEIL-9</span><div id="ammoReadout"><b id="ammoCount">0</b><small id="ammoReserve">/ 0</small></div><strong id="toolState">ГОТОВ</strong></div>
+      <div id="weaponSlots" aria-label="Оружие">
+        <button type="button" data-slot="pistol" aria-label="Пистолет, клавиша 1"><kbd>1</kbd><span>ПСТ</span></button>
+        <button type="button" data-slot="carbine" aria-label="Карабин, клавиша 2"><kbd>2</kbd><span>КРБ</span></button>
+      </div>
+      <div id="prompt" role="status"></div>
+      <div id="message" role="status" aria-live="polite"></div>
+      <div class="hud-meters">
+        <div class="meter meter-hp"><span class="meter-pip">+</span><span class="hud-label">Защита</span><strong id="hp">100</strong></div>
+        <div class="meter meter-energy"><span class="meter-pip">»</span><span class="hud-label">Выносливость</span><strong id="energy">100</strong></div>
+      </div>
+      <div class="play-hints desktop-hints" aria-hidden="true"><span><kbd>WASD</kbd> ход</span><span><kbd>SPACE</kbd> атака</span><span><kbd>SHIFT</kbd> бег (держать)</span><span><kbd>E</kbd> действие</span><span><kbd>1–2/Q</kbd> смена</span><span><kbd>R</kbd> перезарядка</span></div>
+    </div>
+
+    <div id="touchControls" class="hidden" aria-label="Сенсорное управление">
+      <div id="lookPad" aria-hidden="true"></div>
+      <div id="movePad" role="group" aria-label="Джойстик движения"><div id="moveKnob"></div><span class="pad-tick pad-n"></span><span class="pad-tick pad-e"></span><span class="pad-tick pad-s"></span><span class="pad-tick pad-w"></span></div>
+      <div class="touch-actions">
+        <div class="touch-weapon-actions">
+          <button type="button" id="cycleButton" class="touch-action" aria-label="Сменить оружие"><span>↻</span><small>СМЕНА</small></button>
+          <button type="button" id="reloadButton" class="touch-action" aria-label="Перезарядить"><span>⟳</span><small>ПЕРЕЗАР.</small></button>
+        </div>
+        <button type="button" id="interactButton" class="touch-action" aria-label="Действие"><span aria-hidden="true">◇</span><small>ДЕЙСТВИЕ</small></button>
+        <button type="button" id="sprintButton" class="touch-action" aria-label="Бежать (удерживать)"><span aria-hidden="true">»</span><small>БЕГ</small></button>
+        <button type="button" id="pulseButton" class="touch-action touch-primary" aria-label="Атака"><span aria-hidden="true">◎</span><small>АТАКА</small></button>
+      </div>
+    </div>
+
+    <section id="overlay" aria-labelledby="overlayTitle">
+      <div class="overlay-frame">
+        <div class="overlay-meta"><span><i></i> DARKLINE // ПОЛЕВОЙ АРХИВ</span><span>1.0 · РАЗЛОМ</span></div>
+        <div class="overlay-grid">
+          <div class="overlay-content">
+            <div class="eyebrow"><span>NV // 01</span> КАТАСТРОФА В УЗЛЕ С-17</div>
+            <h1 id="overlayTitle">NEON VEIL</h1>
+            <div class="chapter-title">РАЗЛОМ <span>· 1.0</span></div>
+            <p id="overlayText">Убежище С-17 эвакуировано. Последний сигнал с объекта «Предел» оборвался, а аварийный выход закрыт. Пройдите вымерший узел, выясните, что произошло в лаборатории, и доберитесь до промзоны.</p>
+            <div id="campaignProgress" class="campaign-progress">Кампания · 6 глав</div>
+            <div id="sessionStats" class="session-stats" aria-live="polite"></div>
+            <div class="overlay-actions">
+              <button type="button" id="continueButton" class="primary-button" disabled>Продолжить кампанию</button>
+              <button type="button" id="startButton" class="primary-button">Новая кампания</button>
+              <a href="./armory.html" id="armoryLink" class="secondary-button">Снаряжение</a>
+              <button type="button" id="restartButton" class="secondary-button">Начать заново</button>
+              <small id="assetStatus" role="status"></small>
+            </div>
+            <div id="newGameConfirm" class="confirm-panel" hidden aria-labelledby="confirmTitle">
+              <strong id="confirmTitle">Начать новую кампанию?</strong>
+              <p>Предыдущая контрольная точка будет заменена. Вы можете продолжить сохранённую кампанию вместо этого.</p>
+              <div class="confirm-actions">
+                <button type="button" id="cancelNewGame" class="secondary-button">Отмена</button>
+                <button type="button" id="confirmNewGame" class="primary-button">Начать заново</button>
+              </div>
+            </div>
+            <small id="saveStatus" class="save-status" role="status" aria-live="polite">Проверка контрольной точки…</small>
+          </div>
+          <div class="terminal-art" aria-label="Схема кампании">
+            <div class="terminal-coord"><span>СХЕМА ЭВАКУАЦИИ</span><span>НЕ МАСШТАБ</span></div>
+            <div class="rift-grid"></div>
+            <svg class="rift-mark transit-diagram" viewBox="0 0 280 248" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="riftLight" x1="32" y1="46" x2="240" y2="196" gradientUnits="userSpaceOnUse"><stop stop-color="#9eb3ac"/><stop offset="1" stop-color="#c1b08c"/></linearGradient>
+                <pattern id="termDots" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M1 1h1v1H1z" fill="#a8b0ae" fill-opacity=".45"/></pattern>
+                <pattern id="diagHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v7" stroke="#b29c76" stroke-width="1" opacity=".22"/></pattern>
+              </defs>
+              <path d="M12 28h96v62H12zM84 94h119v62H84zM169 161h98v64h-98z" fill="url(#termDots)" stroke="#53635f"/>
+              <path d="M34 47H88V108H145V137H193V187H240" stroke="#192225" stroke-width="13"/>
+              <path d="M34 47H88V108H145V137H193V187H240" stroke="url(#riftLight)" stroke-opacity=".75" stroke-width="6"/>
+              <path d="M34 47H88V108H145V137H193V187H240" stroke="#ced8d1" stroke-dasharray="1 7" stroke-width="1.7"/>
+              <path d="M34 47V17h114M145 108h90V72h-65M88 108H34V187h85" stroke="#68756d" stroke-dasharray="3 5"/>
+              <path d="M167 153l15-15 19 11 17-11 36 39-31 38-29-26-22 6z" fill="url(#diagHatch)" stroke="#cbaa72" stroke-dasharray="4 4"/>
+              <g stroke="#1b2522" stroke-width="2" fill="#d6dece">
+                <circle cx="34" cy="47" r="6"/><circle cx="88" cy="78" r="6"/><circle cx="112" cy="108" r="6"/><circle cx="145" cy="137" r="6"/><circle cx="193" cy="169" r="6"/><circle cx="240" cy="187" r="6" fill="#dfb16c"/>
+              </g>
+              <g fill="#c7cfbe" font-family="monospace" font-size="9">
+                <text x="13" y="38">01 · С-17</text><text x="94" y="74">02 · ЛИНИЯ</text>
+                <text x="97" y="101">03 · ПРЕДЕЛ</text><text x="90" y="150">04 · ЭХО</text>
+                <text x="198" y="164">05 · РАЗЛОМ</text><text x="212" y="205">06 · ВЫХОД</text>
+              </g>
+              <path d="M8 18V8h14m236 0h14v10M8 232v10h14m236 0h14v-10" stroke="#87968c"/>
+            </svg>
+            <ol class="chapter-strip" aria-label="Шесть глав кампании">
+              <li>01</li><li>02</li><li>03</li><li>04</li><li>05</li><li>06</li>
+            </ol>
+            <div class="terminal-bar"><span>АРХИВ АВАРИЙНОГО ПЛАНА</span><span class="blink">● СВЯЗЬ</span></div>
+          </div>
+        </div>
+        <ol class="field-guide" aria-label="Краткий инструктаж">
+          <li><strong>Маршрут</strong><span>Цель слева, направление на схеме справа.</span></li>
+          <li><strong>Действие</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
+          <li><strong>Выживание</strong><span>Следите за питанием, аномалиями и тревогой. 1–2/Q — смена, R — перезарядка.</span></li>
+        </ol>
+        <section class="session-settings" aria-label="Настройки игры">
+          <div class="settings-head"><strong class="settings-label">НАСТРОЙКИ</strong><span>Локально, на этом устройстве</span></div>
+          <label class="setting difficulty-setting"><span>Сложность</span><select id="difficulty">
+            <option value="easy">Сюжет</option>
+            <option value="normal" selected>Норма</option>
+            <option value="hard">Испытание</option>
+          </select><small>При начале новой кампании</small></label>
+          <label class="setting"><span>Графика</span><select id="graphicsQuality">
+            <option value="auto">Авто</option>
+            <option value="low" selected>Низкая</option>
+            <option value="medium">Средняя</option>
+            <option value="high">Высокая</option>
+          </select><small>Низкая — для старых ПК</small></label>
+          <label class="setting"><span>Чувствительность</span><input id="sensitivity" type="range" min="25" max="200" step="5" value="100"><small>Мышь / сенсор</small></label>
+          <label class="setting"><span>Звук</span><input id="volume" type="range" min="0" max="100" value="70"><small>Общая громкость</small></label>
+          <label class="setting check-setting"><input id="reducedMotion" type="checkbox"><span>Меньше движения</span><small>Ослабляет тряску и вспышки</small></label>
+          <div class="settings-performance"><span id="renderMode" class="render-mode"></span><span id="perfSummary" class="render-mode" title="Последняя частота, p95 длительности кадра и число длинных кадров за сессию"></span></div>
+        </section>
+        <div class="overlay-footer">
+          <details id="controlsPanel" class="footer-details">
+            <summary>Управление <span>+</span></summary>
+            <div class="controls-grid"><span><kbd>WASD / ↑↓</kbd> движение</span><span><kbd>МЫШЬ / ←→</kbd> обзор</span><span><kbd>SPACE / ЛКМ</kbd> атака</span><span><kbd>SHIFT</kbd> бег (удерживать)</span><span><kbd>E</kbd> действие</span><span><kbd>1–2 / Q</kbd> смена</span><span><kbd>R</kbd> перезарядка</span><span><kbd>ESC / P</kbd> пауза</span></div>
+            <p>Клик по игровому полю включает управление мышью, если браузер его поддерживает. На сенсорном экране: джойстик слева, обзор свайпом по правой половине. Атака, бег, действие и смена снаряжения — отдельными кнопками.</p>
+          </details>
+          <details id="creditsPanel" class="footer-details">
+            <summary>Об игре <span>+</span></summary>
+            <p><strong>NEON VEIL 1.0 — Разлом</strong><br>Оригинальная браузерная кампания DarkLine. Шесть глав, индустриальная ASCII-графика и авторское звуковое оформление.</p>
+            <p>Контрольные точки и параметры сохраняются локально в этом браузере, если доступно хранилище. Сетевой аккаунт не требуется.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <nav class="utility" aria-label="Управление игрой">
+      <button type="button" id="muteButton" aria-label="Выключить звук" title="Выключить звук"><span aria-hidden="true">♫</span></button>
+      <button type="button" id="fullscreenButton" aria-label="На весь экран" title="На весь экран"><span aria-hidden="true">⛶</span></button>
+      <button type="button" id="pauseButton" aria-label="Пауза" title="Пауза"><span aria-hidden="true">Ⅱ</span></button>
+    </nav>
+    <noscript>Для игры включите JavaScript.</noscript>
+  </main>
+  <script>
+    function releaseLoadError() {
+      var status = document.getElementById("assetStatus"), button = document.getElementById("startButton");
+      if (status) status.textContent = "Не удалось запустить игровой движок. Обновите браузер или страницу.";
+      if (button) button.disabled = true;
+    }
+  </script>
+  <script nomodule>releaseLoadError();</script>
+  <script type="module" src="./main.js?v=1.0.0" onerror="releaseLoadError()"></script>
+</body>
+</html>

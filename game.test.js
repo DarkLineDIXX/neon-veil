@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game,LEVELS,loadLevel,wall,visible,flowField} from './game.js';
+import {Game,LEVELS,DIFFICULTIES,SAVE_VERSION,loadLevel,wall,visible,flowField} from './game.js';
 
 const dirs=[[1,0],[-1,0],[0,1],[0,-1]], dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const advance=(g,n,input={})=>{for(let i=0;i<n;i++)g.tick(1/60,input);};
-const play=()=>{const g=new Game();g.start();return g;};
+const play=(difficulty='normal')=>{const g=new Game();g.setDifficulty(difficulty);g.start();return g;};
 const at=(g,id)=>{const o=g.entities.find(e=>e.id===id||e.type===id);Object.assign(g.player,{x:o.x,y:o.y});return o;};
 
 test('maps closed; landmark and safe route to all objectives after gates rise',()=>{
@@ -14,7 +14,7 @@ test('maps closed; landmark and safe route to all objectives after gates rise',(
    assert.ok(map[0].split('').every(c=>c==='#'));assert.ok(map.at(-1).split('').every(c=>c==='#'));
    const open=map.map(r=>r.replaceAll('D','.').replaceAll('~','#'));
    const f=flowField(open,spawn.x,spawn.y),locked=flowField(map,spawn.x,spawn.y);
-   for(const e of entities){if(e.type==='warden')continue;assert.ok(f[(e.y|0)*w+(e.x|0)]>=0,e.type+' in '+i);}
+   for(const e of entities){assert.ok(f[(e.y|0)*w+(e.x|0)]>=0,e.type+' in '+i);}
    const exit=entities.find(e=>e.type==='exit');assert.equal(locked[(exit.y|0)*w+(exit.x|0)],-1);
  }
 });
@@ -23,10 +23,11 @@ test('frontier gates, key, pump, floor and rescued drone visibly change once',()
  const g=play(),events=[];g.onEvent=n=>events.push(n);const rev=g.mapRevision;
  at(g,'crank');assert.equal(g.interact(),false);at(g,'shelter-power');assert.ok(g.interact());at(g,'crank'); assert.ok(g.interact()); assert.equal(g.cores,2); assert.ok(!g.map.some(r=>r.includes('D')));assert.ok(g.mapRevision>rev);
  assert.equal(g.interact(),false); at(g,'exit');assert.ok(g.interact());assert.equal(g.stage,2);
+ at(g,'route-clue');assert.ok(g.interact());at(g,'route-b');assert.ok(g.interact());at(g,'exit');assert.ok(g.interact());assert.equal(g.stage,3);
  at(g,'pump');assert.equal(g.interact(),false);assert.ok(g.map.some(r=>r.includes('~')));
  at(g,'fuse');assert.ok(g.interact());assert.ok(g.hasFuse);at(g,'pump');assert.ok(g.interact());
  assert.ok(!g.map.some(r=>/[~D]/.test(r)));assert.equal(g.cores,2);at(g,'rescue');assert.ok(g.interact());assert.ok(g.rescued);
- assert.equal(events.filter(n=>n==='door').length,2);assert.equal(events.filter(n=>n==='core').length,5);
+ assert.equal(events.filter(n=>n==='door').length,4);assert.equal(events.filter(n=>n==='core').length,7);
 });
 
 test('pause/restart, steps, bounded pitch, sprint, pickups and collision',()=>{
@@ -47,7 +48,7 @@ test('logs reusable without score farming; crates break on focused pulse; closed
 });
 
 test('watcher windup warns, evasion avoids damage; exposed operator takes damage',()=>{
- const g=play(),events=[];g.setup(2);g.onEvent=n=>events.push(n);
+ const g=play(),events=[];g.setup(3);g.onEvent=n=>events.push(n);
  for(const e of g.actors)if(e.type!=='warden')e.alive=false;
  const e=g.actors.find(e=>e.type==='warden');Object.assign(g.player,{x:8.5,y:3.5});
  Object.assign(e,{x:10.5,y:3.5,cooldown:0});g.tick(1/60);assert.ok(e.charge>0);assert.ok(events.includes('charge'));
@@ -58,18 +59,18 @@ test('watcher windup warns, evasion avoids damage; exposed operator takes damage
 });
 
 test('cannot evacuate early, reserve actually shortens arrival and works only once',()=>{
- const g=play();g.setup(3);g.carrier.alive=false;for(const e of g.actors)e.alive=false;at(g,'exit');assert.equal(g.interact(),false);at(g,'boost');assert.equal(g.interact(),false);
+ const g=play();g.setup(5);g.carrier.alive=false;for(const e of g.actors)e.alive=false;at(g,'exit');assert.equal(g.interact(),false);at(g,'boost');assert.equal(g.interact(),false);
  at(g,'beacon');assert.equal(g.interact(),false);at(g,'traction');assert.ok(g.interact());at(g,'beacon');assert.ok(g.interact());const old=g.hold;at(g,'boost');assert.ok(g.interact());assert.ok(g.hold<old/2);assert.equal(g.interact(),false);
- advance(g,435);assert.equal(g.cores,3);assert.ok(!g.map.some(r=>r.includes('D')));at(g,'exit');assert.ok(g.interact());assert.equal(g.status,'victory');
+ advance(g,435);assert.equal(g.cores,3);assert.ok(!g.map.some(r=>r.includes('D')));at(g,'exit');assert.ok(g.interact());assert.equal(g.stage,6);
 });
 
 // Bot uses ONLY movement, aim, pulse and interaction after spawn. Active enemies, hazards and energy limits stay enabled.
-function run(useBoost,step=1/60){
- const g=play(),events=[];g.onEvent=n=>events.push(n);
+function run(useBoost,step=1/60,difficulty='normal'){
+ const g=play(difficulty),events=[];g.onEvent=n=>events.push(n);
  let frame=0,route=null,key='',previousStage=1;
- for(;frame<180/step&&g.status==='playing';frame++){
+ for(;frame<360/step&&g.status==='playing';frame++){
    const p=g.player,w=g.map[0].length;
-   const waiting=g.stage===3&&g.cores===2&&(!useBoost||g.entities.find(e=>e.id==='boost').active);
+   const waiting=(g.stage===5&&g.cores===2&&(!useBoost||g.entities.find(e=>e.id==='boost').active))||(g.stage===6&&g.cores===2);
    let target=waiting?null:g.waypoint;
    if(target?.type==='exit'&&g.security){
      target=g.actors.filter(e=>e.alive&&e.spawnFromCarrier).sort((a,b)=>dist(a,p)-dist(b,p))[0]||null;
@@ -88,7 +89,7 @@ function run(useBoost,step=1/60){
        tx+=dx;ty+=dy;break;
      }
    }
-   // The V8 bot demonstrates the arcade danger markers rather than tanking all damage.
+   // The campaign bot demonstrates the arcade danger markers rather than tanking all damage.
    const danger=g.actors.find(e=>e.alive&&e.charge>0&&e.charge<.40&&Math.hypot(p.x-e.aimX,p.y-e.aimY)<1.4);
    if(danger){
      const away=Math.atan2(p.y-danger.y,p.x-danger.x),opts=[away+Math.PI/2,away-Math.PI/2,away];
@@ -108,10 +109,12 @@ function run(useBoost,step=1/60){
    assert.ok(!wall(g.map,p.x,p.y));assert.ok(p.energy>=0);
  }
  assert.equal(g.status,'victory','failed at '+g.stage+' '+g.objective+' '+g.player.x+','+g.player.y+' HP '+g.player.hp);
- assert.equal(g.stagesCleared,3);assert.equal(events.filter(n=>n==='door').length,3);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.carbine.owned);assert.ok(events.filter(e=>e==='reinforcement').length>=2);assert.ok(events.includes('blackout'));assert.ok(events.includes('power-restore'));assert.ok(events.includes('anomaly-warning'));assert.ok(events.includes('anomaly-pulse'));assert.ok(events.includes('machinery'));
+ assert.equal(g.stagesCleared,6);assert.equal(events.filter(n=>n==='door').length,8);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.carbine.owned);assert.ok(events.filter(e=>e==='reinforcement').length>=2);assert.ok(events.includes('blackout'));assert.ok(events.includes('power-restore'));assert.ok(events.includes('anomaly-warning'));assert.ok(events.includes('anomaly-pulse'));assert.ok(events.includes('machinery'));
 }
 test('entire campaign survives at 60Hz, no optional power assist',()=>run(false));
 test('entire campaign survives at 30Hz with optional power assist',()=>run(true,1/30));
+test('full campaign on story difficulty',()=>run(true,1/60,'easy'));
+test('full campaign on survival difficulty',()=>run(true,1/60,'hard'));
 
 
 test('weapon and effects: immediate response, kick, recover, ready, bounded lifetime',()=>{
@@ -133,7 +136,7 @@ test('hostile locomotion, attack state, stagger and dissolve are persistent, not
  assert.ok(g.pulse());assert.equal(e.alive,true);advance(g,15);assert.ok(g.pulse());assert.equal(e.alive,false);assert.equal(e.anim,'dissolve');assert.equal(e.deadAt,g.time);
  advance(g,12);assert.ok(e.dissolve>0&&e.dissolve<1);assert.ok(g.effects.some(f=>f.type==='dissolve'));
  advance(g,45);assert.equal(e.dissolve,1);assert.ok(!g.effects.some(f=>f.type==='dissolve'));
- g.setup(2,g.player);
+ g.setup(3,g.player);
  const w=g.actors.find(o=>o.type==='warden');
  Object.assign(g.player,{x:8.5,y:4.5,angle:0});Object.assign(w,{x:10.5,y:4.5,cooldown:0,sense:0});
  advance(g,4);assert.equal(w.anim,'charge');assert.ok(w.animProgress>0);
@@ -153,7 +156,7 @@ test('two weapon types only, unlocks, counted ammo, reload, switch and persisten
  advance(g,18);assert.ok(g.player.tool.progress>0&&g.reloadTime>0);advance(g,50);assert.equal(g.ammo,10);assert.equal(g.reserve,29);
  const gear=g.entities.find(e=>e.type==='weapon');Object.assign(g.player,{x:gear.x,y:gear.y});g.tick(.01);
  assert.equal(gear.alive,false);assert.equal(g.reserve,39);
- at(g,'shelter-power');g.interact();at(g,'crank');g.interact();at(g,'exit');g.interact();
+ at(g,'shelter-power');g.interact();at(g,'crank');g.interact();at(g,'exit');g.interact();at(g,'route-clue');g.interact();at(g,'route-b');g.interact();at(g,'exit');g.interact();
  assert.equal(g.weaponId,'pistol');assert.equal(g.ammo,10);assert.equal(g.reserve,39);
  const carbine=g.entities.find(e=>e.type==='weapon');Object.assign(g.player,{x:carbine.x,y:carbine.y});g.tick(.01);
  assert.equal(g.weaponId,'carbine');assert.equal(g.ammo,20);
@@ -186,11 +189,11 @@ test('encounter ramp has more distinct enemies without spawn traps; heavy enemie
  const g=play();
  for(let i=0;i<LEVELS.length;i++){
    const {map,entities,spawn}=loadLevel(i),foes=entities.filter(e=>g.isHostile(e));
-   assert.ok(foes.length>=[5,6,8][i]);
+   assert.ok(foes.length>=[5,5,6,6,8,7][i]);
    assert.ok(foes.every(e=>!wall(map,e.x,e.y)));
    assert.ok(foes.every(e=>dist(e,spawn)>5));
  }
- g.setup(3);for(const e of g.actors)if(e.type!=='boss')e.alive=false;
+ g.setup(5);for(const e of g.actors)if(e.type!=='boss')e.alive=false;
  const b=g.actors.find(e=>e.type==='boss');
  Object.assign(g.player,{x:3.5,y:9.5,angle:0});Object.assign(b,{x:6.5,y:9.5,cooldown:0,sense:0});
  advance(g,9);assert.equal(b.anim,'charge');const old=b.hp;assert.ok(g.pulse());assert.ok(b.hp<old&&b.alive);assert.ok(b.charge>0);
@@ -243,7 +246,7 @@ test('shelter blackout triggers once, restoration visibly persists, machinery ga
  assert.ok(events.some(e=>e.name==='machinery'&&e.detail.phase==='gate'));
 });
 test('anomaly telegraphs before ambient surge, synchronized hazards and no invisible damage',()=>{
- for(const stage of [2,3]){
+ for(const stage of [3,4,5,6]){
    const g=play(),events=[];g.setup(stage);g.onEvent=e=>events.push(e);g.carrier.alive=false;
    for(const e of g.actors)e.alive=false;
    const hazard=g.entities.find(e=>e.type==='hazard');Object.assign(g.player,{x:hazard.x,y:hazard.y});
@@ -261,14 +264,91 @@ test('checkpoint restores stage entrance, resources, timer and score without far
  const g=play();at(g,'shelter-power');assert.ok(g.interact());at(g,'crank');assert.ok(g.interact());
  advance(g,3);g.carrier.alive=false;at(g,'exit');
  // No pending encounter before this isolated checkpoint test.
- g.alarm.state='disabled';assert.ok(g.interact());assert.equal(g.checkpoint.stage,2);assert.equal(g.status,'playing');
+ g.alarm.state='disabled';assert.ok(g.interact());at(g,'route-clue');assert.ok(g.interact());at(g,'route-b');assert.ok(g.interact());at(g,'exit');assert.ok(g.interact());assert.equal(g.checkpoint.stage,3);assert.equal(g.status,'playing');
  const baseline=JSON.stringify(g.loadout),score=g.score,time=g.elapsed,hp=g.player.hp,cp=g.checkpoint;
  at(g,'weapon');g.tick(.01);assert.equal(g.weaponId,'carbine');assert.ok(g.loadout.carbine.owned);
  at(g,'log');assert.ok(g.interact());advance(g,25);assert.ok(g.score>score&&g.elapsed>time);
  g.hurt(100);assert.equal(g.status,'dead');assert.ok(g.restartCheckpoint());
- assert.equal(g.stage,2);assert.equal(g.checkpoint.stageName,cp.stageName);assert.equal(g.player.hp,hp);
+ assert.equal(g.stage,3);assert.equal(g.checkpoint.stageName,cp.stageName);assert.equal(g.player.hp,hp);
  assert.equal(g.score,score);assert.equal(g.elapsed,time);assert.equal(JSON.stringify(g.loadout),baseline);
  assert.equal(g.weaponId,'pistol');assert.equal(g.cores,0);assert.ok(g.entities.find(e=>e.type==='weapon').alive);
  assert.equal(g.alarm.state,'patrol');assert.equal(g.environment.anomalyPhase,'idle');
  g.restart();assert.equal(g.checkpoint.stage,1);assert.equal(g.elapsed,0);
+});
+
+test('clue-driven transit panels: no guessing lock, both wrong choices retryable, correct route changes geometry',()=>{
+ const g=play(),events=[];g.setup(2);g.carrier.alive=false;for(const e of g.actors)e.alive=false;g.onEvent=n=>events.push(n);
+ assert.equal(g.visualStage,1);assert.equal(g.environment.stageTag,'redline');
+ at(g,'route-b');assert.equal(g.interact(),false);assert.equal(g.cores,0);
+ at(g,'route-clue');assert.ok(g.interact());const score=g.score;assert.equal(g.cores,1);assert.ok(g.routeClue);
+ assert.ok(g.interact());assert.equal(g.cores,1);assert.equal(g.score,score);
+ for(const id of ['route-a','route-c']){at(g,id);assert.equal(g.interact(),false);assert.equal(g.cores,1);assert.ok(g.map.some(r=>r.includes('D')));}
+ at(g,'route-b');assert.ok(g.interact());assert.equal(g.cores,2);assert.ok(!g.map.some(r=>r.includes('D')));
+ assert.equal(events.filter(x=>x==='route-clue').length,1);assert.equal(events.filter(x=>x==='route-wrong').length,2);assert.equal(events.filter(x=>x==='route-correct').length,1);
+ at(g,'exit');assert.ok(g.interact());assert.equal(g.stage,3);
+});
+test('echo archives can be collected in either order; revisiting cannot increment; stabilizer opens both paths',()=>{
+ for(const order of [['record-a','record-b'],['record-b','record-a']]){
+   const g=play();g.setup(4);g.carrier.alive=false;for(const e of g.actors)e.alive=false;
+   assert.equal(g.visualStage,2);assert.equal(g.environment.stageTag,'echo');
+   at(g,'stabilizer');assert.equal(g.interact(),false);
+   at(g,order[0]);assert.ok(g.interact());const score=g.score;assert.equal(g.cores,1);
+   assert.ok(g.interact());assert.equal(g.cores,1);assert.equal(g.score,score);
+   at(g,'stabilizer');assert.equal(g.interact(),false);assert.equal(g.map[10][11],'D');
+   at(g,order[1]);assert.ok(g.interact());assert.equal(g.records.length,2);assert.equal(g.cores,2);
+   at(g,'stabilizer');assert.ok(g.interact());assert.equal(g.cores,3);assert.equal(g.map[10][11],'.');assert.equal(g.map[10][24],'.');
+   at(g,'exit');assert.ok(g.interact());assert.equal(g.stage,5);
+ }
+});
+test('final transmission + automatic shelter entry + finite wait, explicit victory only after exit',()=>{
+ const g=play(),events=[];g.setup(6);g.carrier.alive=false;for(const e of g.actors)e.alive=false;g.onEvent=n=>events.push(n);
+ assert.equal(g.visualStage,3);assert.equal(g.totalStages,6);assert.equal(g.environment.stageTag,'terminus');
+ at(g,'exit');assert.equal(g.interact(),false);at(g,'final-shelter');assert.equal(g.interact(),false);assert.equal(g.hold,0);
+ at(g,'transmit');assert.ok(g.interact());assert.equal(g.cores,1);assert.equal(g.hold,0);
+ const e=at(g,'final-shelter');Object.assign(g.player,{x:e.x-.85,y:e.y});g.tick(.01);assert.equal(g.cores,2);assert.ok(g.hold>9.8);
+ at(g,'exit');assert.equal(g.interact(),false);advance(g,620);assert.equal(g.cores,3);assert.equal(g.status,'playing');
+ assert.ok(events.includes('archive-transmit')&&events.includes('shelter-enter'));assert.ok(g.interact());assert.equal(g.status,'victory');assert.equal(g.exportSave(),null);
+});
+test('difficulty rules scale only bounded arcade stats; presets persist and cannot change mid-chapter',()=>{
+ const damage=[],reserve=[],wave=[];
+ for(const difficulty of ['easy','normal','hard']){
+   const g=play(difficulty);assert.equal(g.difficulty,difficulty);assert.equal(g.setDifficulty('normal'),false);
+   reserve.push(g.reserve);g.setup(3);for(const e of g.actors)if(e.type!=='warden')e.alive=false;g.carrier.alive=false;
+   const w=g.actors.find(e=>e.type==='warden');Object.assign(g.player,{x:8.5,y:3.5});Object.assign(w,{x:10.5,y:3.5,cooldown:0,sense:0});
+   advance(g,75);damage.push(100-g.player.hp);wave.push(DIFFICULTIES[difficulty].wave);
+ }
+ assert.ok(damage[0]<damage[1]&&damage[1]<damage[2]);assert.ok(reserve[0]>reserve[1]&&reserve[1]>reserve[2]);assert.ok(wave[0]<=wave[1]&&wave[1]<=wave[2]);
+});
+test('checkpoint JSON export/import validates schema, versions, bounds, resource consistency and does not mutate on failure',()=>{
+ const g=play('hard');assert.equal(new Game().exportSave(),null);
+ at(g,'shelter-power');assert.ok(g.interact());at(g,'crank');assert.ok(g.interact());at(g,'exit');assert.ok(g.interact());
+ at(g,'route-clue');g.interact();at(g,'route-b');g.interact();at(g,'exit');g.interact();
+ assert.equal(g.stage,3);const original=g.exportSave();assert.equal(original.version,SAVE_VERSION);assert.equal(original.chapter,3);
+ assert.equal(original.difficulty,'hard');assert.equal(original.stagesCleared,2);
+ const data=JSON.stringify(original),fresh=new Game(),events=[];fresh.onEvent=(n,d)=>events.push({n,d});
+ assert.ok(fresh.importSave(data));assert.equal(fresh.status,'playing');assert.equal(fresh.stage,3);assert.equal(fresh.difficulty,'hard');
+ assert.equal(JSON.stringify(fresh.exportSave()),data);assert.ok(events.some(e=>e.n==='checkpoint'&&e.d.imported===true));
+ original.loadout.pistol.reserve=0;assert.notEqual(fresh.exportSave().loadout.pistol.reserve,0);
+ const invalid=[
+   null,'whatever','{}',' '.repeat(17000),{...JSON.parse(data),version:2},{...JSON.parse(data),chapter:7},
+   {...JSON.parse(data),chapter:0},{...JSON.parse(data),difficulty:'impossible'},
+   {...JSON.parse(data),stagesCleared:0},{...JSON.parse(data),score:-1},{...JSON.parse(data),score:1.3},
+   {...JSON.parse(data),hp:0},{...JSON.parse(data),elapsed:Infinity},{...JSON.parse(data),weaponId:'carbine'},
+   {...JSON.parse(data),arbitrary:'x'}
+ ];
+ const edits=[s=>s.loadout.pistol.owned=false,s=>s.loadout.pistol.ammo=11,s=>s.loadout.pistol.reserve=-1,s=>s.loadout.pistol.reserve=151,s=>s.loadout.carbine.ammo=1,s=>delete s.loadout.carbine,s=>s.loadout.pistol.extra=true];
+ for(const edit of edits){const c=JSON.parse(data);edit(c);invalid.push(c);}
+ for(const bad of invalid){assert.equal(fresh.importSave(bad),false);assert.equal(JSON.stringify(fresh.exportSave()),data);assert.equal(fresh.stage,3);}
+ fresh.player.hp=0;fresh.status='dead';assert.ok(fresh.restartCheckpoint());assert.equal(fresh.player.hp,JSON.parse(data).hp);assert.equal(fresh.cores,0);
+});
+test('every chapter reinforcement pad is reachable, finite and does not trap the player behind a locked door',()=>{
+ for(let i=1;i<=LEVELS.length;i++){
+   const g=play();g.setup(i);for(const e of g.actors)e.alive=false;
+   const c=g.carrier;Object.assign(g.player,{x:c.x-5,y:c.y});g.tick(.02);
+   assert.equal(c.flightState,'alert','chapter '+i);advance(g,245);
+   assert.equal(g.alarm.waves,1);const spawned=g.actors.filter(e=>e.spawnFromCarrier),w=g.map[0].length;
+   const route=flowField(g.map,g.player.x,g.player.y);
+   assert.ok(spawned.length>=2&&spawned.length<=3);
+   assert.ok(spawned.every(e=>!wall(g.map,e.x,e.y)&&route[(e.y|0)*w+(e.x|0)]>=0),'chapter '+i);
+ }
 });

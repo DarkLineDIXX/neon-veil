@@ -14,13 +14,27 @@ const noise=(x,y,k)=>{const X=Math.floor(x),Y=Math.floor(y),u=f(x),v=f(y),a=u*u*
 const mod=(x,n)=>((x%n)+n)%n;
 const inkMasks=[[0,0,0,0,2],[0,2,0,2,0],[0,0,7,0,0],[0,2,7,2,0],[0,5,2,5,0],[5,7,5,7,5]];
 const kindCodes='#12345D.=~C';
-let external=null,textureBank=null,texIDs=null,requested=false,materialStatus='procedural',materialPromise=null,resolveMaterial=null;
+// Keep at most two chapter texture banks. A chapter's 22 small texture variants
+// are baked when first visited. The optional photo texture updates existing banks
+// one tile per idle slice instead of synchronously rebuilding every chapter.
+const PROFILES={
+ shelter:{id:0,stage:1,tint:[7,1,-4],ambient:0,sky:[13,15,19],haze:[36,24,23]},
+ redline:{id:1,stage:1,tint:[15,-5,-11],ambient:-1,sky:[15,11,13],haze:[32,18,17]},
+ annex:{id:2,stage:2,tint:[-5,4,5],ambient:0,sky:[10,17,20],haze:[25,33,34]},
+ echo:{id:3,stage:2,tint:[3,-8,14],ambient:-1,sky:[12,12,24],haze:[28,28,44]},
+ fracture:{id:4,stage:3,tint:[5,-1,-4],ambient:0,sky:[13,15,19],haze:[36,24,23]},
+ terminus:{id:5,stage:3,tint:[-5,2,8],ambient:1,sky:[17,25,34],haze:[39,36,29]}
+};
+const DEFAULT_TAG=['shelter','annex','fracture'];
+const banks=new Map();let activeTag=null,external=null,materialStatus='procedural',materialPromise=null,resolveMaterial=null,finished=false;
+function finishMaterial(status){if(finished)return;finished=true;materialStatus=status;resolveMaterial?.(status);}
 function loadOptionalTexture(){
  if(materialPromise)return materialPromise;
  if(typeof Image==='undefined'||typeof document==='undefined')return Promise.resolve('procedural');
- requested=true;materialStatus='loading';materialPromise=new Promise(resolve=>{resolveMaterial=resolve;});
- const image=new Image();
+ materialStatus='loading';materialPromise=new Promise(resolve=>{resolveMaterial=resolve;});
+ const image=new Image();const timeout=setTimeout(()=>finishMaterial('procedural'),11000);
  image.onload=()=>{
+  if(finished)return;
   try{
    const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
    const cx=canvas.getContext('2d',{willReadFrequently:true});cx.drawImage(image,0,0,128,128);
@@ -29,16 +43,26 @@ function loadOptionalTexture(){
     const p=(((q>>1)*64+y)*128+(q&1)*64+x)*4;
     external[q][y*64+x]=(d[p]*.29+d[p+1]*.59+d[p+2]*.12-100)*.25;
    }
-   const rebake=()=>{textureBank=null;texIDs=null;makeBank();materialStatus='generated+procedural';resolveMaterial?.(materialStatus);};
+   clearTimeout(timeout);
+   // Atomic, single bounded enhancement. No per-tile idle deadlines and
+   // no background work after this one completion. Existing bank IDs remain
+   // unchanged; a restart/frame cannot trigger another rebake.
+   const rebake=()=>{
+     try{
+       for(const bank of banks.values())for(let i=0;i<bank.tex.length;i++)if(bank.tex[i])bank.tex[i]=bake(bank.stage,kindCodes[i>>1],i&1,bank.profile);
+       finishMaterial('generated+procedural');
+     }catch{finishMaterial('procedural');}
+   };
+   // V8 path: exactly one idle callback, not a recurring 180ms forced-deadline loop.
    if(typeof requestIdleCallback==='function')requestIdleCallback(rebake,{timeout:1600});else setTimeout(rebake,30);
-  }catch{materialStatus='procedural';resolveMaterial?.(materialStatus);}
+  }catch{clearTimeout(timeout);finishMaterial('procedural');}
  };
- image.onerror=()=>{materialStatus='procedural';resolveMaterial?.(materialStatus);};
- image.src=new URL('./assets/world-materials.png?v=0.8.0',import.meta.url).href;
+ image.onerror=()=>{clearTimeout(timeout);finishMaterial('procedural');};
+ image.src=new URL('./assets/world-materials.png?v=1.0.0',import.meta.url).href;
  return materialPromise;
 }
-function bake(stage,k,v){
- const data=new Uint32Array(LEVELS*AREA),seed=stage*24+kindCodes.indexOf(k)*5+v;
+function bake(stage,k,v,profile){
+ const data=new Uint32Array(LEVELS*AREA),seed=stage*24+profile.id*37+kindCodes.indexOf(k)*5+v;
  for(let y=0;y<SZ;y++)for(let x=0;x<SZ;x++){
   const u=(x+.5)/64,w=(y+.5)/64,n=hash(x,y,seed),big=noise(u*4,w*5,seed),fine=noise(u*17,w*18,seed+5),grain=(n-.5)*16;
   let r=100,g=95,b=88,l=0,emit=0,material=0;
@@ -139,6 +163,11 @@ function bake(stage,k,v){
    else if(x%9===0)groove(-11);
    if(v===1&&u>.39&&u<.61&&w>.20&&w<.80){r=106;g=114;b=102;emit=.62;l=10;}
   }
+  const t=profile.tint;
+  if(profile.id===1&&emit>.25&&k==='C'){r=137;g=59;b=32;emit=.46;}
+  if(profile.id===3&&emit>.20&&k!=='D'){r+=14;g-=12;b+=27;}
+  if(profile.id===5&&k==='5'){r-=5;g+=6;b+=12;}
+  r+=t[0];g+=t[1];b+=t[2];
   // Subtle original glyph microtexture is integrated into material albedo,
   // not drawn as oversized isolated characters floating over it.
   const char=inkMasks[clamp(((big*.85+fine*.15)*6)|0,0,5)],bit=char[(y%6)]||0;
@@ -152,30 +181,46 @@ function bake(stage,k,v){
  }
  return data;
 }
-function makeBank(){
- if(textureBank)return;
- textureBank=[];texIDs=new Int16Array(3*kindCodes.length*2);
- for(let s=1;s<=3;s++)for(let k=0;k<kindCodes.length;k++)for(let v=0;v<2;v++){
-  texIDs[((s-1)*kindCodes.length+k)*2+v]=textureBank.length;
-  textureBank.push(bake(s,kindCodes[k],v));
- }
+function ensureBank(stage,tag){
+ let bank=banks.get(tag);
+ if(bank){if(activeTag!==tag){banks.delete(tag);banks.set(tag,bank);activeTag=tag;}return bank;}
+ const profile=PROFILES[tag]||PROFILES[DEFAULT_TAG[stage-1]],tex=new Array(kindCodes.length*2);
+ bank={stage,tag,profile,tex};banks.set(tag,bank);activeTag=tag;
+ // A map uses the same small texture set throughout its lifetime. Two stage
+ // banks are enough for transitions and restart; older chapters release memory.
+ while(banks.size>2)banks.delete(banks.keys().next().value);
+ return bank;
 }
-const getTex=(s,k,v)=>texIDs[((s-1)*kindCodes.length+k)*2+(v&1)];
+function getTile(bank,i){
+ let tile=bank.tex[i];
+ if(!tile){tile=bake(bank.stage,kindCodes[i>>1],i&1,bank.profile);bank.tex[i]=tile;}
+ return tile;
+}
 const KVOID=kindCodes.indexOf('.'),KC=kindCodes.indexOf('C');
 const lamps=[
  [[3.5,9.5,3.7,2],[7.5,5.5,3,2],[11.5,9.5,4,3],[18.5,9.5,3.8,3],[22.5,9.5,3.2,2]],
  [[3.5,3.5,3.3,3],[8.5,3.5,3.7,2],[13.5,8.5,4.3,3],[22.5,9.5,4,3],[12.5,13.5,3.5,2]],
  [[4.5,10.5,3.7,2],[7.5,12.5,3.4,3],[13.5,10.5,4.5,4],[22.5,10.5,4,3],[26.5,10.5,3.8,2]]
 ];
-function cacheMap(map,stage){
+const chapterLamps={
+ redline:[[3.5,9.5,4,2],[7.5,5.5,3.3,3],[12.5,8.5,3.5,3],[15.5,8.5,3.5,3],[18.5,8.5,4,3],[23.5,9.5,4,2],[28.5,9.5,3,2]],
+ echo:[[3.5,10.5,3.6,3],[8.5,5.5,3.4,2],[11.5,10.5,3.5,2],[15.5,10.5,4.8,4],[20.5,16.5,3.3,2],[24.5,10.5,4,3]],
+ terminus:[[4.5,11.5,4,2],[12.5,11.5,4,3],[18.5,15.5,4.5,4],[20.5,11.5,4,3],[26.5,11.5,4.6,3],[29.5,11.5,3,2]]
+};
+function cacheMap(map,stage,tag,bank){
  const W=map[0].length,H=map.length,id=new Uint16Array(W*H),kind=new Uint8Array(W*H),light=new Uint8Array(W*H);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const p=y*W+x,k=kindCodes.indexOf(map[y][x]);kind[p]=k<0?0:k;
-  const v=(x*17+y*29)&1;id[p]=getTex(stage,k<7?KVOID:k,v);
-  let power=0;for(const [lx,ly,range,amount] of lamps[stage-1]){const d=Math.hypot(x+.5-lx,y+.5-ly);power=Math.max(power,Math.max(0,1-d/range)*amount);}
+  const v=(x*17+y*29)&1;id[p]=(k<7?KVOID:k)*2+v;
+  let power=0;for(const [lx,ly,range,amount] of (chapterLamps[tag]||lamps[stage-1])){const d=Math.hypot(x+.5-lx,y+.5-ly);power=Math.max(power,Math.max(0,1-d/range)*amount);}
   light[p]=power+.5;
  }
- return {W,H,id,kind,light,map,stage};
+ // Warm only the texture families actually present on this map, plus the
+ // ceiling, blank floor and animated water alternate. No first-use bake inside
+ // the pixel loop.
+ const family=new Set([KVOID,KC]);for(const k of kind)family.add(k);
+ for(const k of family){getTile(bank,k*2);getTile(bank,k*2+1);}
+ return {W,H,id,kind,light,map,stage,tag};
 }
 const isSolid=k=>k>=0&&k<7;
 function trace(world,px,py,dx,dy){
@@ -211,22 +256,24 @@ function phosphor(pix,w,h,lite){
  }
 }
 export class RasterWorld {
- constructor(){makeBank();this.materialReady=loadOptionalTexture();this.cache=null;}
+ constructor(){this.materialReady=loadOptionalTexture();this.cache=null;}
  get materialStatus(){return materialStatus;}
- draw(r,state,c,s,fx,fy,hz,t,flash,lite){
-  makeBank();const stage=clamp(state.stage||1,1,3),map=state.map,p=state.player,env=state.environment||{};
-  if(!this.cache||this.cache.map!==map||this.cache.stage!==stage||this.rev!==state.mapRevision||this.bank!==textureBank){
-   this.cache=cacheMap(map,stage);this.rev=state.mapRevision;this.bank=textureBank;
+ draw(r,state,c,s,fx,fy,hz,t,flash,lite,reducedMotion=false){
+  const stage=clamp(state.visualStage??state.environment?.visualStage??state.stage??1,1,3),map=state.map,p=state.player,env=state.environment||{};
+  const tag=PROFILES[env.stageTag||state.stageTag]?env.stageTag||state.stageTag:DEFAULT_TAG[stage-1],bank=ensureBank(stage,tag),profile=bank.profile,textureBank=bank.tex;
+  if(!this.cache||this.cache.map!==map||this.cache.tag!==tag||this.rev!==state.mapRevision||this.bank!==bank){
+   this.cache=cacheMap(map,stage,tag,bank);this.rev=state.mapRevision;this.bank=bank;
   }
   const w=r.canvas.width,h=r.canvas.height,pix=r.pixels,FX=fx*r.rw,FY=fy*r.rh,HZ=hz*r.rh,world=this.cache,{W,H,kind,id,light}=world;
-  const active=env.anomalyPhase==='active',warn=env.anomalyPhase==='warning',black=!!env.blackout;
-  const power=env.power??1,breath=active?Math.floor(1.5+Math.sin(t*3)*1.4):0,murk=black?4:power<.5?2:0;
-  const headroom=clamp(Math.ceil(HZ),0,h),farFloor=rgb(18,20,23);
+  const active=env.anomalyPhase==='active',warn=env.anomalyPhase==='warning',black=!!env.blackout,reduce=!!(state.reducedMotion??reducedMotion);
+  const power=env.power??1,breath=active?(reduce?1:Math.floor(1.5+Math.sin(t*3)*1.4)):0,murk=black?4:power<.5?2:0;
+  const ambience=profile.ambient,warning=warn?1:0,waterFrame=reduce?0:(t*2|0);
+  const headroom=clamp(Math.ceil(HZ),0,h),farFloor=rgb(18+profile.tint[0]*.25,20+profile.tint[1]*.25,23+profile.tint[2]*.25);
   // Ceiling/floor use scanline perspective. One tile/albedo lookup, one RGBA write.
   for(let y=0;y<h;y++){
    const upper=y<headroom,at=y*w;
    if(upper&&stage===3){
-    const sky=Math.max(0,1-(HZ-y)/Math.max(1,h*.45)),rr=13+sky*36,gg=15+sky*24,bb=19+sky*23;
+    const sky=Math.max(0,1-(HZ-y)/Math.max(1,h*.45)),rr=profile.sky[0]+sky*profile.haze[0],gg=profile.sky[1]+sky*profile.haze[1],bb=profile.sky[2]+sky*profile.haze[2];
     pix.fill(rgb(rr,gg,bb),at,at+w);continue;
    }
    const z=(upper?(stage===1?1.13:1.04):.50)*FY/Math.max(.35,Math.abs(y+.5-HZ)),step=z/FX,du=-s*step,dv=c*step;
@@ -235,10 +282,10 @@ export class RasterWorld {
    for(let x=0;x<w;x++,wx+=du,wy+=dv){
     if(z>25||wx<0||wy<0||wx>=W||wy>=H){pix[at+x]=farFloor;continue;}
     const tx=wx|0,ty=wy|0,n=ty*W+tx,k=kind[n];
-    let bright=base+light[n]-cut-murk; if(z<2.5&&black)bright+=2;
-    if(k===9&&active)bright+=2+breath;
+    let bright=base+light[n]-cut-murk+ambience; if(z<2.5&&black)bright+=2;
+    if(k===9&&active)bright+=2+breath;else if(k===9&&warning)bright+=1;
     bright=clamp(bright,0,11);
-    const tex=upper?getTex(stage,KC,(tx+ty)&1):(k===9?getTex(stage,9,((t*2|0)+tx+ty)&1):id[n]);
+    const tex=upper?KC*2+((tx+ty)&1):(k===9?18+((waterFrame+tx+ty)&1):id[n]);
     pix[at+x]=textureBank[tex][bright*AREA+(((wy*64)|0)&MASK)*64+(((wx*64)|0)&MASK)];
    }
   }
@@ -246,7 +293,7 @@ export class RasterWorld {
   if(stage===3){
    const base=Math.max(0,Math.min(h,headroom));
    for(let x=0;x<w;x++){
-    const side=(x+.5-w/2)/FX,az=mod(Math.floor((p.angle+Math.atan(side))*768/TAU),768),shape=horizonArt[az],top=Math.max(0,Math.floor(HZ-h*.16*shape));
+    const side=(x+.5-w/2)/FX,az=mod(Math.floor((p.angle+Math.atan(side))*768/TAU),768),shape=horizonArt[az]+(profile.id===5&&az%83<7?.48:0),top=Math.max(0,Math.floor(HZ-h*(profile.id===5?.21:.16)*shape));
     for(let y=top;y<base;y++){
      const window=((az&7)===2&&(y%7)===2&&hash(az>>2,y>>3)>.82);
      pix[y*w+x]=window?rgb(69,53,39):rgb(15,20,24);
@@ -264,8 +311,8 @@ export class RasterWorld {
    const cell=(x/r.rw)|0;if(cell<r.cols){r.depth[cell]=d;r.wallLo[cell]=Math.max(0,Math.floor(top/r.rh));r.wallHi[cell]=Math.min(r.rows,Math.ceil(bottom/r.rh));}
    if(d>=23.95||!isSolid(k)||lo>=hi)continue;
    const n=ty*W+tx,lit=light[n]||0,normalLight=normal?(dy>0?0:1):(dx>0?1:-1);
-   const value=clamp((9-d*.48|0)+lit+normalLight-murk+(flash>.5?1:0)+(black&&d<3?2:0)+(active&&(k===3||k===5)?breath:0),0,11);
-   const id2=getTex(stage,k,(tx*13+ty*17)&1),tex=textureBank[id2],U=clamp(u*64|0,0,63);
+   const value=clamp((9-d*.48|0)+lit+normalLight-murk+ambience+(flash>.5?1:0)+(black&&d<3?2:0)+(active&&(k===3||k===5)?breath:0),0,11);
+   const id2=k*2+((tx*13+ty*17)&1),tex=textureBank[id2],U=clamp(u*64|0,0,63);
    let vv=(lo+.5-top)*64/dh,dv=64/dh;
    for(let y=lo,j=lo*w+x;y<hi;y++,j+=w,vv+=dv){
     const V=clamp(vv|0,0,63),shade=clamp(value+(V<8?1:V>51?-1:0),0,11),color=tex[shade*AREA+V*64+U];
