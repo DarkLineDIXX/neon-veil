@@ -37,7 +37,9 @@ const actionNames={terminal:'Повернуть привод ворот',generat
 export function loadLevel(index){
   const l=LEVELS[index], entities=l.items.map((o,i)=>{
     const h=enemies[o.type]?.[0]||1;
-    return {...o,alive:true,active:false,hp:h,maxHp:h,cooldown:1+(i%4)*.23,phase:i*1.37,alert:0,charge:0,stun:0,flash:0,anim:'idle',sense:0};
+    return {...o,alive:true,active:false,hp:h,maxHp:h,cooldown:1+(i%4)*.23,phase:i*1.37,alert:0,charge:0,stun:0,flash:0,anim:'idle',sense:0,
+      homeX:o.x,homeY:o.y,yaw:0,facing:0,travel:0,stride:0,moving:0,animTime:0,animAt:0,animProgress:0,dissolve:0,deadAt:null,
+      recovery:0,attackTime:0,attacks:0,hitDX:0,hitDY:0};
   });
   return {map:l.layout.slice(),entities,spawn:{...l.spawn},name:l.name,briefing:l.briefing};
 }
@@ -103,7 +105,8 @@ export class Game {
     this.map = map; this.entities = entities;
     this.player = {
       ...spawn, pitch:0, angle:0, hp:carry ? Math.min(100,carry.hp+24) : 100,
-      energy:100, flash:0, hit:0, moving:0, dashing:0,
+      energy:100, flash:0, hit:0, moving:0, dashing:0,turn:0,strafe:0,stride:0,
+      tool:{state:'idle',t:0,progress:1,kick:0,charge:1,heat:0,ready:true,contact:0},
     };
     this.cores = 0;
     this.required = [1,3,2][stage-1];
@@ -111,7 +114,7 @@ export class Game {
     this.hold=0; this.footDistance=0; this.hasFuse=false; this.rescued=stage>2;
     this.actors=entities.filter(e=>this.isHostile(e));
     this.interactives=entities.filter(e=>actionNames[e.type]);
-    this.viewRevision=0;
+    this.viewRevision=0; this.effects=[];
     this.stageTime = 0; this.pulseCooldown = 0; this.dashCooldown = 0;
     this.dashVector = [0,0]; this.energyDelay = 0;
     this.flowKey = -1; this.flow = null;
@@ -136,6 +139,27 @@ export class Game {
     return true;
   }
   emit(name, detail) { this.onEvent?.(name, detail); }
+  effect(type,data,life){
+    this.effects.push({type,...data,life,age:0,progress:0});
+    if(this.effects.length>24)this.effects.shift();
+  }
+  toolState(state,contact=0){
+    Object.assign(this.player.tool,{state,t:0,progress:0,contact});
+  }
+  animateEnemy(e,state,duration=0){
+    if(e.anim===state)return;
+    e.anim=state;e.animAt=this.time;e.animTime=0;e.animProgress=0;e.animDuration=duration;
+  }
+  enemyFace(e,angle,dt){
+    const d=wrap(angle-e.yaw);e.yaw=wrap(e.yaw+cap(d,-dt*9,dt*9));e.facing=e.yaw;
+  }
+  enemyMove(e,dx,dy,dt){
+    const x=e.x,y=e.y;
+    slide(this.map,e,dx,dy,e.type==='boss'?.25:.19);
+    const length=Math.hypot(e.x-x,e.y-y);
+    e.travel+=length;e.stride=e.travel*(e.type==='brute'||e.type==='boss'?4:6.1);
+    e.moving+=(Math.min(1,length/(dt*1.5))-e.moving)*Math.min(1,dt*12);
+  }
   notify(text, duration = 2.8) {
     this.message = text; this.messageUntil = this.time + duration;
   }
@@ -195,7 +219,7 @@ export class Game {
     if(this.status!=='playing')return false;
     const e=this.nearest(),p=this.player;
     if(!e){this.notify(this.objective,1.6);return false;}
-    const d={x:e.x,y:e.y,type:e.type};this.emit('interact',d);
+    const d={x:e.x,y:e.y,type:e.type};this.toolState('interact');e.usedAt=this.time;this.emit('interact',d);
     if(e.type==='log'){
       this.notify(['Билет № 73: «Последний рейс вниз. Ворота открываются вручную, пульт у рельсов».','Запись мастера: «Синяя вода под напряжением. До насоса можно дойти по любому мостику».','Эфир: «Резервная линия справа сократит время подачи кабины вдвое».' ][this.stage-1],7);
       if(!e.active)this.score+=35;e.active=true;this.emit('log',d);return true;
@@ -239,11 +263,12 @@ export class Game {
     if (this.status !== 'playing' || this.pulseCooldown > 0) return false;
     const p = this.player;
     if (p.energy < 16) {
-      this.notify('Импульс заряжается.',.9);
-      this.pulseCooldown = .15;
-      this.emit('blocked'); return false;
+      this.notify('Энергия контура восстанавливается.',.9);this.toolState('empty');
+      this.pulseCooldown=.15;p.tool.ready=false;
+      this.emit('blocked',{x:p.x,y:p.y}); return false;
     }
     p.energy -= 16; p.flash = .24; this.energyDelay = .34; this.pulseCooldown = .38;
+    this.toolState('pulse');p.tool.kick=1;p.tool.heat=Math.min(1,p.tool.heat+.27);p.tool.ready=false;p.tool.charge=0;
     const shots = [];
     for (const e of this.entities) {
       if (!e.alive || (!this.isHostile(e) && e.type!=='crate')) continue;
@@ -256,21 +281,32 @@ export class Game {
     for (const [i,{e,d}] of shots.slice(0,2).entries()) {
       if(e.type==='crate'){this.openCrate(e);break;}
       e.hp -= (i ? 25 : (d < 4.5 ? 56 : 44));
-      e.flash = .24; e.stun = .34; e.charge = 0; e.cooldown = Math.max(e.cooldown,.65);
+      e.flash=.24;e.stun=.34;e.charge=0;e.recovery=0;e.attackTime=0;e.cooldown=Math.max(e.cooldown,.65);
+      e.hitDX=Math.cos(p.angle);e.hitDY=Math.sin(p.angle);
+      this.animateEnemy(e,'hurt',.34);e.animAt=this.time;e.animTime=0;e.animProgress=0;
+      this.effect('impact',{x:e.x,y:e.y,kind:e.type},.24);
+      if(e.hp>0)this.emit('enemy-stagger',{x:e.x,y:e.y,type:e.type});
       if (e.hp <= 0) {
-        e.alive = false;
+        e.alive=false;e.deadAt=this.time;e.dissolve=0;e.moving=0;this.animateEnemy(e,'dissolve',.85);
+        this.effect('dissolve',{x:e.x,y:e.y,kind:e.type},.85);
         this.score += e.type === 'warden' ? 380 : 110;
         this.emit('banish',{type:e.type,x:e.x,y:e.y});
       }
     }
-    this.emit('pulse',{hit:shots.length>0,x:p.x,y:p.y});
+    const target=shots[0]?.e,dx=Math.cos(p.angle),dy=Math.sin(p.angle);
+    let length=7.6;
+    if(!target) for(let d=.2;d<=7.6;d+=.18){if(wall(this.map,p.x+dx*d,p.y+dy*d)){length=d-.13;break;}}
+    const tx=target?target.x:p.x+dx*length,ty=target?target.y:p.y+dy*length;
+    p.tool.contact=target?1:0;
+    this.effect('pulse',{x:p.x,y:p.y,tx,ty,kind:target?.type||'air'},.16);
+    this.emit('pulse',{hit:shots.length>0,x:p.x,y:p.y,tx,ty});
     return true;
   }
   dash() {
     if (this.status !== 'playing' || this.dashCooldown > 0 || this.player.energy < 22) return false;
     const p = this.player;
     p.energy -= 22; this.energyDelay = .4; this.dashCooldown = .92; p.dashing = .18;
-    this.dashVector = [Math.cos(p.angle),Math.sin(p.angle)];
+    this.dashVector = [Math.cos(p.angle),Math.sin(p.angle)];this.toolState('dash');
     this.emit('dash',{x:p.x,y:p.y}); return true;
   }
   hurt(amount) {
@@ -295,13 +331,29 @@ export class Game {
     this.energyDelay = Math.max(0,this.energyDelay-dt);
     p.flash = Math.max(0,p.flash-dt); p.hit = Math.max(0,p.hit-dt);
     if (this.energyDelay === 0) p.energy = Math.min(100,p.energy+18*dt);
+    const tool=p.tool;
+    tool.t+=dt;tool.heat=Math.max(0,tool.heat-dt*.62);
+    tool.kick=Math.max(0,tool.kick-dt*5.25);tool.contact=Math.max(0,tool.contact-dt*4);
+    tool.charge=Math.min(1,Math.max(0,1-this.pulseCooldown/.38),p.energy/16);
+    const wasReady=tool.ready;tool.ready=this.pulseCooldown<=0&&p.energy>=16;
+    if(!wasReady&&tool.ready)this.emit('tool-ready',{x:p.x,y:p.y});
+    if(tool.state==='pulse'&&tool.t>.12){tool.state='recover';tool.t=0;}
+    const duration={pulse:.12,recover:.26,interact:.48,dash:.30,empty:.22,idle:0}[tool.state];
+    if(duration&&tool.t>=duration){tool.state='idle';tool.t=0;tool.progress=1;}else tool.progress=duration?cap(tool.t/duration,0,1):1;
+    for(let i=this.effects.length-1;i>=0;i--){
+      const fx=this.effects[i];fx.age+=dt;fx.progress=cap(fx.age/fx.life,0,1);
+      if(fx.age>=fx.life)this.effects.splice(i,1);
+    }
     const num = n => Number.isFinite(n) ? cap(n,-1,1) : 0;
     const f = num(input.forward), s = num(input.strafe);
     p.pitch=cap(p.pitch+(Number.isFinite(input.pitch)?input.pitch:0),-.5,.5);
     const speed = (input.sprint?4.55:3.2)*dt/Math.max(1,Math.hypot(f,s));
     const fromX = p.x, fromY = p.y;
     const look = Number.isFinite(input.look) ? cap(input.look,-1,1) : 0;
-    p.angle = wrap(p.angle + num(input.turn)*2.55*dt + look);
+    const turnDelta=num(input.turn)*2.55*dt+look;
+    p.turn+=(cap(turnDelta/(dt*3.1),-1,1)-p.turn)*Math.min(1,dt*14);
+    p.strafe+=(s-p.strafe)*Math.min(1,dt*12);
+    p.angle=wrap(p.angle+turnDelta);
     if (p.dashing > 0) {
       const dashStep = Math.min(p.dashing,dt) * 10;
       slide(this.map,p,this.dashVector[0]*dashStep,this.dashVector[1]*dashStep,.21);
@@ -312,7 +364,9 @@ export class Game {
     }
     const movement = Math.hypot(p.x-fromX,p.y-fromY)/(dt*3.2);
     p.moving += (Math.min(1,movement)-p.moving)*Math.min(1,dt*12);
-    this.footDistance+=Math.hypot(p.x-fromX,p.y-fromY);
+    const motion=Math.hypot(p.x-fromX,p.y-fromY);
+    p.stride=wrap(p.stride+motion*5);
+    this.footDistance+=motion;
     if(this.footDistance>=1.14){
       this.footDistance%=1.14;this.emit('step',{x:p.x,y:p.y,surface:this.map[p.y|0][p.x|0]});
     }
@@ -325,7 +379,10 @@ export class Game {
     const flowKey = Math.floor(p.y)*this.map[0].length + Math.floor(p.x);
     if (this.flowKey !== flowKey) { this.flowKey = flowKey; this.flow = flowField(this.map,p.x,p.y); }
     for (const e of this.entities) {
-      if (!e.alive) continue;
+      if(!e.alive){
+        if(e.deadAt!==null&&e.anim==='dissolve'){e.animTime=this.time-e.deadAt;e.dissolve=cap(e.animTime/.85,0,1);e.animProgress=e.dissolve;}
+        continue;
+      }
       if (this.isHostile(e)) {
         this.updateHostile(e,dt);
         if (this.status !== 'playing') break;
@@ -345,9 +402,24 @@ export class Game {
   }
   updateHostile(e,dt){
     const p=this.player,profile=enemies[e.type],range=distance(p,e);
-    e.cooldown=Math.max(0,e.cooldown-dt); e.flash=Math.max(0,e.flash-dt);
-    e.stun=Math.max(0,e.stun-dt);
-    if(e.stun>0){e.anim='hurt';return;}
+    e.cooldown=Math.max(0,e.cooldown-dt);e.flash=Math.max(0,e.flash-dt);
+    e.stun=Math.max(0,e.stun-dt);e.animTime=this.time-e.animAt;
+    e.animProgress=e.animDuration?cap(e.animTime/e.animDuration,0,1):0;
+    e.moving=Math.max(0,e.moving-dt*3);
+    if(e.stun>0){
+      this.animateEnemy(e,'hurt',.34);
+      const stagger=Math.max(0,e.stun)*1.9;
+      this.enemyMove(e,e.hitDX*stagger*dt,e.hitDY*stagger*dt,dt);
+      return;
+    }
+    if(e.attackTime>0){
+      this.animateEnemy(e,'attack',.2);
+      e.attackTime=Math.max(0,e.attackTime-dt);
+      if(!e.attackTime){e.recovery=.26;this.animateEnemy(e,'recover',.26);}return;
+    }
+    if(e.recovery>0){
+      e.recovery=Math.max(0,e.recovery-dt);this.animateEnemy(e,'recover',.26);return;
+    }
     e.sense-=dt;
     if(e.sense<=0){e.sees=range<7.9&&visible(this.map,e.x,e.y,p.x,p.y);e.sense=.12+(e.phase%1)*.04;}
     const seen=e.sees,old=e.alert;
@@ -355,19 +427,36 @@ export class Game {
     const d={x:e.x,y:e.y,type:e.type};
     if(!old&&e.alert)this.emit('enemy-alert',d);
     if(e.charge>0){
-      e.anim='charge';e.charge=Math.max(0,e.charge-dt);
+      e.charge=Math.max(0,e.charge-dt);e.animProgress=1-e.charge/profile[3];e.moving*=1-dt*8;
       if(!e.charge){
         const melee=e.type==='brute'||e.type==='shade';
-        const radius=e.type==='boss'?1.22:e.type==='drone'?.68:.85;
-        e.anim='attack';e.cooldown=profile[5];
-        this.emit('enemy-attack',d);
-        if(visible(this.map,e.x,e.y,p.x,p.y)&&(melee?range<profile[2]+.45:Math.hypot(p.x-e.aimX,p.y-e.aimY)<radius))this.hurt(profile[4]);
-      } return;
+        const radius=e.type==='boss'?1.22:e.type==='drone'?.68:e.type==='brute'?1.1:e.type==='shade'?.64:.85;
+        this.animateEnemy(e,'attack',.2);e.attackTime=.2;e.cooldown=profile[5];e.attacks++;
+        this.effect('wave',{x:e.x,y:e.y,tx:e.aimX,ty:e.aimY,kind:e.type,radius},.36);
+        this.emit('enemy-attack',{...d,tx:e.aimX,ty:e.aimY,radius});
+        // Every attack marks the intended zone before it resolves. The close-range
+        // entities surge a little toward the *locked* point; wall sliding prevents clipping.
+        if(melee){
+          const ax=e.aimX-e.x,ay=e.aimY-e.y,len=Math.hypot(ax,ay),l=Math.max(0,Math.min(e.type==='shade'?.29:.41,len-.28));
+          if(len>.001)this.enemyMove(e,ax*l/len,ay*l/len,dt);
+        }
+        if(visible(this.map,e.x,e.y,p.x,p.y)&&Math.hypot(p.x-e.aimX,p.y-e.aimY)<radius)this.hurt(profile[4]);
+      }return;
     }
-    if(!e.alert){e.anim='idle';return;}
-    e.anim='alert';
+    if(!e.alert){
+      this.animateEnemy(e,'idle');
+      // Small recognizable patrols, never random teleporting. Heavy sentries remain at their post.
+      if(e.type==='shade'||e.type==='drone'){
+        const tx=e.homeX+Math.cos(this.stageTime*.55+e.phase)*.8,ty=e.homeY+Math.sin(this.stageTime*.55+e.phase)*.8;
+        const dx=tx-e.x,dy=ty-e.y,len=Math.hypot(dx,dy);
+        if(len>.1){const k=Math.min(1,dt*.58/len);this.enemyFace(e,Math.atan2(dy,dx),dt);this.enemyMove(e,k*dx,k*dy,dt);}
+      }
+      return;
+    }
+    this.animateEnemy(e,'alert');
     if(seen&&e.cooldown<=0&&range<profile[2]){
-      e.charge=profile[3];e.aimX=p.x;e.aimY=p.y;e.anim='charge';this.emit('charge',d);return;
+      e.charge=profile[3];e.aimX=p.x;e.aimY=p.y;this.enemyFace(e,Math.atan2(p.y-e.y,p.x-e.x),.35);
+      this.animateEnemy(e,'charge',profile[3]);this.emit('charge',{...d,tx:e.aimX,ty:e.aimY,duration:e.charge});return;
     }
     let tx=p.x,ty=p.y;
     if(!seen){
@@ -377,11 +466,29 @@ export class Game {
         const nx=x+dx,ny=y+dy,v=this.flow[ny*w+nx];
         if(v>=0&&v<best){best=v;tx=nx+.5;ty=ny+.5;}
       }
-    } else if(range<profile[2]*.86){
-      if(e.type!=='drone')return;
-      const ang=Math.atan2(p.y-e.y,p.x-e.x)+Math.PI/2;tx=e.x+Math.cos(ang);ty=e.y+Math.sin(ang);
+    }else{
+      const angle=Math.atan2(p.y-e.y,p.x-e.x);
+      this.enemyFace(e,angle,dt);
+      if(range<profile[2]*.86){
+        if(e.type==='drone'){
+          const ang=angle+Math.PI/2*(e.attacks%2?1:-1);
+          tx=e.x+Math.cos(ang);ty=e.y+Math.sin(ang);
+        }else if(e.type==='warden'&&range<1.8){
+          tx=e.x-Math.cos(angle);ty=e.y-Math.sin(angle);
+        }else if(e.type==='boss'&&range<3.5){
+          const side=(e.attacks%2?1:-1);tx=e.x+Math.cos(angle+side*1.68);ty=e.y+Math.sin(angle+side*1.68);
+        }else return;
+      }
     }
     const dx=tx-e.x,dy=ty-e.y,len=Math.hypot(dx,dy);
-    if(len>.001){const k=Math.min(1,profile[1]*dt/len);slide(this.map,e,k*dx,k*dy,.17);}
+    if(!seen&&len>.001)this.enemyFace(e,Math.atan2(dy,dx),dt);
+    if(len>.001){
+      const k=Math.min(1,profile[1]*dt/len);let mx=k*dx,my=k*dy;
+      for(const other of this.actors)if(other!==e&&other.alive){
+        const ax=e.x-other.x,ay=e.y-other.y,l=Math.hypot(ax,ay);
+        if(l>.001&&l<.65){mx+=ax/l*(.65-l)*dt;my+=ay/l*(.65-l)*dt;}
+      }
+      this.enemyMove(e,mx,my,dt);
+    }
   }
 }

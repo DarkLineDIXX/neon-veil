@@ -54,6 +54,64 @@ function makeNoise(ctx, seconds, colour, seed) {
   return b;
 }
 
+// One-shot recordings synthesized in memory: detuned damped resonators,
+// mechanical impulses and broadband discharge. No external samples or music.
+function makeTransient(ctx, kind, seed) {
+  const rate = Math.min(28000, ctx.sampleRate || 28000);
+  const dur = kind === 'discharge' ? .48 : kind === 'collapse' ? .69 :
+    kind === 'servo' ? .32 : kind === 'heavy' ? .47 : .28;
+  const buf = ctx.createBuffer(1, Math.ceil(rate*dur), rate);
+  const a = buf.getChannelData(0), rand = prng(seed);
+  let lp=0, low=0, prev=0;
+  const click = (t, start, d) => t < start ? 0 : Math.exp(-(t-start)/d);
+  const ring = (t, start, f, decay) => t < start ? 0 :
+    Math.sin(TAU*f*(t-start)) * Math.exp(-(t-start)/decay);
+  for (let i=0; i<a.length; i++) {
+    const t=i/rate, white=rand()*2-1;
+    lp += .083*(white-lp); low += .012*(white-low);
+    const grit=white-lp, body=lp*2.3, sub=low*5;
+    const crack=(grit*.58+(white-prev)*.14); prev=white;
+    let y=0;
+    if (kind==='discharge') {
+      // Near contact, dense sub transient, jagged electrical arc and room tail.
+      y += click(t,0,.011)*(crack*.79+body*.28);
+      y += click(t,.003,.074)*(body*.7+sub*.32);
+      y += ring(t,.001,64,.075)*.34+ring(t,.002,93,.058)*.20;
+      y += click(t,.017,.11)*crack*(.14 + .085*Math.sin(TAU*51*t));
+      y += ring(t,.0,339,.041)*.074+ring(t,.008,527,.028)*.05;
+      y += (click(t,.053,.12)*body*.13+click(t,.13,.08)*grit*.07);
+    } else if (kind==='servo') {
+      // Stepper mechanism, clack and rough motor clutch instead of a pitched chirp.
+      const motor=.5+.5*Math.sin(TAU*31*t+1.1*Math.sin(TAU*7*t));
+      const env=Math.min(1,t/.045)*Math.exp(-t/.12);
+      y+=env*(body*.24+grit*.1)*motor;
+      for (const k of [0,.047,.15]) y+=click(t,k,.009)*crack*.31;
+      y+=ring(t,.17,117,.047)*.13+ring(t,.17,387,.023)*.093;
+    } else if (kind==='impact' || kind==='heavy') {
+      const h=kind==='heavy';
+      y+=click(t,0,.018)*(crack*.54+body*.66);
+      y+=click(t,.005,h?.13:.047)*sub*.43;
+      y+=ring(t,0,h?49:101,h?.10:.052)*.29;
+      y+=ring(t,.014,h?139:268,.065)*.12+ring(t,.016,423,.021)*.065;
+      y+=click(t,.035,.027)*grit*.23+click(t,.11,.035)*body*.18;
+    } else if (kind==='collapse') {
+      for (const k of [0,.041,.096,.174,.31]) {
+        y+=click(t,k,.031)*(grit*.18+body*.16);
+        y+=ring(t,k,71+k*31,.06)*.12;
+        y+=ring(t,k,290+k*173,.025)*.054;
+      }
+      y+=click(t,0,.20)*sub*.39+click(t,.08,.22)*body*.07;
+    } else {
+      // Buckling electric material, no melodic note.
+      y+=click(t,0,.055)*(body*.38+crack*.51);
+      y+=click(t,.056,.035)*grit*.19;
+      y+=ring(t,.006,178,.033)*.17+ring(t,.02,97,.056)*.14;
+    }
+    a[i]=Math.tanh(y*1.7)*Math.min(1,(dur-t)/.016);
+  }
+  return buf;
+}
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -135,6 +193,7 @@ export class GameAudio {
     } else this.master.connect(ctx.destination);
     this.noise = makeNoise(ctx, 1.2, false, 59271);
     this.bedNoise = makeNoise(ctx, 3.4, true, 370293);
+    this.transients = Object.fromEntries(['discharge','servo','impact','heavy','collapse','arc'].map((k,i) => [k,makeTransient(ctx,k,2837+i*671)]));
     this.low = this.loop('lowpass', 115, .92, .18, .71, -.1);
     this.high = this.loop('bandpass', 650, .62, .05, 1, .1);
     this.ambientAt = ctx.currentTime + 2;
@@ -259,8 +318,8 @@ export class GameAudio {
       src.frequency.exponentialRampToValueAtTime(Math.max(17, spec.to || spec.from || 140), end);
     } else {
       src = ctx.createBufferSource();
-      src.buffer = spec.colour ? this.bedNoise : this.noise;
-      src.loop = true;
+      src.buffer = spec.sample ? this.transients[spec.sample] : (spec.colour ? this.bedNoise : this.noise);
+      src.loop = !spec.sample;
       src.playbackRate.value = spec.rate || 1;
     }
     const nodes = [src];
@@ -278,6 +337,7 @@ export class GameAudio {
     const strike = t + Math.min(dur * .65, spec.attack || .008);
     gain.gain.setValueAtTime(.0001, t);
     gain.gain.linearRampToValueAtTime(amp, strike);
+    if(spec.sample) gain.gain.setValueAtTime(amp, end - .02);
     gain.gain.exponentialRampToValueAtTime(.0001, end);
     tail.connect(gain); tail = gain; nodes.push(gain);
     const panner = this.panner(spatial.pan || 0);
@@ -290,7 +350,7 @@ export class GameAudio {
       for (const node of nodes) node.disconnect();
     };
     if (spec.wave) src.start(t);
-    else src.start(t, this.random() * .76);
+    else src.start(t, spec.sample ? 0 : this.random() * .76);
     src.stop(end + .018);
   }
 
@@ -301,6 +361,11 @@ export class GameAudio {
   }
   tone(sp, from, to, dur, gain, opts = {}) {
     this.voice({ from, to, dur, gain, wave:'sine', ...opts }, sp);
+  }
+  contact(sp, kind, gain, opts={}) {
+    const rate=opts.rate||(.93+this.random()*.14);
+    const dur=this.transients[kind].duration || (kind==='discharge'?.48:kind==='collapse'?.69:kind==='servo'?.32:kind==='heavy'?.47:.28);
+    this.voice({sample:kind, dur:dur/rate, gain, rate, attack:.001, ...opts},sp);
   }
   playStep(surface = '.', running = false) {
     const metal = surface === '=' || surface === 'metal' || surface === 'grate';
@@ -351,27 +416,37 @@ export class GameAudio {
       case 'step':
         this.explicitSteps = true;
         this.steps = 0;
-        this.playStep(detail && (detail.surface || detail.tile), detail && detail.running);
+        this.playStep(detail && (detail.surface || detail.tile), detail && (detail.running || detail.sprint));
         break;
-      case 'pulse': case 'fire':
-        this.tone(self, 193, 42, .25, .28, priority);
-        this.burst(self, 1370, 261, .28, .29, { q:1.3, colour:true, ...priority });
-        this.burst(self, 6720, 1560, .077, .17, { q:.92, ...priority });
-        this.tone(self, 680, 146, .20, .072, { wave:'triangle', delay:.032, ...priority });
+      case 'coil-charge': case 'weapon-charge': case 'tool-charge':
+        this.contact(self,'servo',.34,priority);
+        this.burst(self, 680, 850, .19, .09, {colour:true, attack:.035, ...priority});
+        break;
+      case 'pulse': case 'fire': case 'discharge':
+        this.contact(self,'discharge',.91,{priority:4});
+        this.contact({gain:.68,pan:.17},'servo',.28,{delay:.16,...game});
+        if(detail && !detail.hit && Number.isFinite(detail.tx) && Number.isFinite(detail.ty) &&
+          Math.hypot(detail.tx-detail.x,detail.ty-detail.y)<7.5){
+          this.contact(this.spatial({x:detail.tx,y:detail.ty},state),'arc',.46,{delay:.035,...game});
+        }
+        break;
+      case 'recover': case 'coil-recover': case 'weapon-recover': case 'tool-ready':
+        this.contact(self,'servo',.19,{rate:1.17,...game});
+        break;
+      case 'impact': case 'enemy-hit': case 'stagger': case 'enemy-stagger': 
+        this.contact(spatial, detail && ['warden','boss','brute'].includes(detail.type)?'heavy':'impact',.82,priority);
         break;
       case 'dash':
-        this.burst(self, 333, 1480, .32, .26, { attack:.09, q:.8, colour:true, ...priority });
-        this.burst(self, 2700, 630, .24, .14, { attack:.012, delay:.06, ...priority });
+        this.burst(self, 410, 210, .39, .21, { attack:.045, q:.9, colour:true, ...priority });
+        this.contact(self,'servo',.31,{rate:.83,delay:.19,...game});
         break;
       case 'hit': case 'damage':
         if (!rare(.09)) break;
-        this.tone(self, 96, 24, .25, .24, priority);
-        this.burst(self, 192, 56, .32, .31, { colour:true, q:1.25, ...priority });
-        this.burst(self, 1980, 541, .11, .12, priority);
+        this.contact(self,'heavy',.82,priority);
+        this.burst(self, 2900, 541, .17, .12, {delay:.016,...priority});
         break;
       case 'banish': case 'enemy-death': case 'break':
-        this.burst(spatial, 948, 112, .47, .27, { colour:true, q:1.1, ...game });
-        this.burst(spatial, 3060, 1700, .21, .10, { delay:.09, q:2, ...game });
+        this.contact(spatial,'collapse',.76,{priority:3});
         break;
       case 'door': case 'gate': case 'airlock':
         this.burst(spatial, 260, 79, .54, .29, { colour:true, attack:.042, ...game });
@@ -404,20 +479,38 @@ export class GameAudio {
         this.burst(spatial, 670, 285, .105, .16, { q:1.4, ...game });
         this.tone(spatial, 162, 108, .096, .086, { wave:'triangle', ...game });
         break;
-      case 'charge':
-        if (!rare(.23)) break;
-        this.tone(spatial, 94, 620, .62, .16, { wave:'triangle', attack:.12, ...priority });
-        this.burst(spatial, 330, 2200, .64, .22, { q:1.9, colour:true, attack:.15, ...priority });
+      case 'charge': {
+        if (!rare(.13)) break;
+        const kind=detail && detail.type;
+        if(kind==='drone'){
+          this.contact(spatial,'servo',.49,{rate:1.45,...priority});
+          this.burst(spatial,1980,2710,.35,.21,{q:2.7,attack:.065, ...priority});
+        } else if(kind==='brute'||kind==='shade'){
+          this.burst(spatial,kind==='brute'?218:470,160,.42,.40,{colour:true,q:1.8,attack:.075,...priority});
+          this.contact(spatial,'heavy',.29,{rate:.79,delay:.1,...game});
+        } else {
+          this.burst(spatial,213,310,.68,.35,{colour:true,q:2.5,attack:.19,...priority});
+          this.contact(spatial,'servo',.31,{rate:.8,delay:.10,...game});
+        }
         break;
+      }
       case 'enemy-alert': case 'enemy-attack': case 'attack': {
-        if (!rare(name === 'enemy-alert' ? .27 : .12)) break;
-        const kind = detail && (detail.type || (detail.entity && detail.entity.type));
-        const large = kind === 'brute' || kind === 'boss' || kind === 'warden';
+        const kind=detail && (detail.type || (detail.entity && detail.entity.type));
         const alert = name === 'enemy-alert';
-        this.burst(spatial, large ? 210 : 1450, large ? 71 : 381,
-          alert ? .46 : .29, large ? .39 : .28, { colour:true, attack:.027, q:1.4, ...priority });
-        this.burst(spatial, large ? 1150 : 2410, 770, .26, .13, priority);
-        if (large) this.tone(spatial, 114, 38, .37, .23, { wave:'triangle', ...priority });
+        if (!rare(alert ? .20 : .08)) break;
+        if(kind==='shade') {
+          this.burst(spatial, 715, 360, alert?.56:.26,.32,{colour:true,q:2.4,attack:.055,...priority});
+          if (!alert) this.contact(spatial,'impact',.62,priority);
+        } else if(kind==='drone') {
+          this.contact(spatial,alert?'servo':'arc',.66,{rate:1.22,...priority});
+          this.burst(spatial,1250,2360,.21,.17,{q:3,attack:.04,...game});
+        } else if(kind==='brute') {
+          this.contact(spatial,'heavy',alert?.38:.9,{rate:.84,...priority});
+          this.burst(spatial,280,91,.39,.24,{colour:true, ...priority});
+        } else {
+          this.contact(spatial,alert?'servo':'discharge',alert?.47:.77,{rate:.83,...priority});
+          if(kind==='boss')this.contact(spatial,'heavy',.41,{delay:.10,...game});
+        }
         break;
       }
       case 'start': case 'stage':
@@ -517,11 +610,20 @@ export class GameAudio {
       const enemy = this.spatial(nearest, state, 12);
       this.creatureAt = t + 1.4 + this.random() * 2.7;
       if (enemy.gain > .055) {
-        const drone = nearest.type === 'drone', large = nearest.type === 'warden' || nearest.type === 'boss' || nearest.type === 'brute';
-        this.burst(enemy, drone ? 2200 : large ? 303 : 1080,
-          drone ? 1710 : large ? 120 : 200, large ? .56 : .32,
-          drone ? .19 : large ? .29 : .22, { colour:!drone, q:2, attack:.044 });
-        if (drone || large) this.tone(enemy, drone ? 166 : 88, drone ? 109 : 29, .35, .082, { wave:'triangle', attack:.048 });
+        const kind=nearest.type, moving=nearest.moving>.10 || nearest.anim==='move';
+        if(kind==='drone'){
+          this.burst(enemy,2150,1760,.30,.16,{q:2.9,attack:.065});
+          this.contact(enemy,'servo',.21,{rate:1.47});
+        } else if(kind==='brute'){
+          this.contact(enemy,'heavy',moving?.40:.19,{rate:.83});
+          this.burst(enemy,270,120,.39,.22,{colour:true,attack:.087});
+        } else if(kind==='warden'||kind==='boss'){
+          this.contact(enemy,'servo',.22,{rate:.70});
+          this.burst(enemy,360,220,.38,.18,{colour:true,q:2.2,attack:.056});
+        } else {
+          this.burst(enemy,1050,300,.43,.22,{colour:true,q:2.8,attack:.11});
+          if(moving)this.burst(enemy,1420,880,.12,.09,{delay:.08});
+        }
       }
     }
     if (p.hp > 0 && p.hp < 31 && t >= this.heartbeatAt) {

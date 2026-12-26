@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#100b1c">
+  <meta name="description" content="NEON VEIL — атмосферный браузерный ASCII-хоррор. Пройдите трамвайное депо, насосную и реактор. Узнайте, что случилось за Завесой.">
+  <title>NEON VEIL v0.3 • Контур сопротивления</title>
+  <link rel="stylesheet" href="./style.css?v=0.3.0">
+</head>
+<body data-state="menu">
+  <main id="shell" aria-label="NEON VEIL">
+    <canvas id="screen" aria-label="Игровое поле"></canvas>
+    <canvas id="viewmodel" aria-hidden="true"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-brand"><span class="diamond"></span><span>NEON//VEIL</span></div>
+        <div class="hud-sector"><span class="hud-label">Сектор</span><strong id="stage">01</strong></div>
+        <div class="hud-score"><span class="hud-label">Очки</span><strong id="score">000</strong></div>
+        <div class="hud-perf" title="Частота кадров"><strong id="fps">—</strong><span class="hud-label">FPS</span></div>
+      </div>
+      <section class="mission" aria-label="Текущее задание">
+        <div class="mission-caption"><span aria-hidden="true">◇</span> ЗАДАНИЕ</div>
+        <div id="districtName"></div>
+        <div id="objective" aria-live="polite"></div>
+        <div id="questDetails"></div>
+      </section>
+      <figure class="radar-panel"><figcaption>СХЕМА СЕКТОРА</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
+      <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+      <div id="toolReadout" aria-label="Состояние инструмента"><span>ИМПУЛЬСНЫЙ КОНТУР</span><strong id="toolState">ГОТОВ</strong></div>
+      <div id="prompt" role="status"></div>
+      <div id="message" role="status" aria-live="polite"></div>
+      <div class="hud-meters">
+        <div class="meter meter-hp"><span class="meter-pip">+</span><span class="hud-label">Защита</span><strong id="hp">100</strong></div>
+        <div class="meter meter-energy"><span class="meter-pip">ϟ</span><span class="hud-label">Заряд</span><strong id="energy">100</strong></div>
+      </div>
+      <div class="play-hints desktop-hints" aria-hidden="true"><span><kbd>WASD</kbd> ход</span><span><kbd>SPACE</kbd> импульс</span><span><kbd>SHIFT</kbd> рывок</span><span><kbd>E</kbd> действие</span></div>
+    </div>
+
+    <div id="touchControls" class="hidden" aria-label="Сенсорное управление">
+      <div id="lookPad" aria-hidden="true"></div>
+      <div id="movePad" role="group" aria-label="Джойстик движения"><div id="moveKnob"></div><span class="pad-tick pad-n"></span><span class="pad-tick pad-e"></span><span class="pad-tick pad-s"></span><span class="pad-tick pad-w"></span></div>
+      <div class="touch-actions">
+        <button type="button" id="interactButton" class="touch-action" aria-label="Действие"><span aria-hidden="true">◇</span><small>ДЕЙСТВИЕ</small></button>
+        <button type="button" id="dashButton" class="touch-action" aria-label="Рывок"><span aria-hidden="true">»</span><small>РЫВОК</small></button>
+        <button type="button" id="pulseButton" class="touch-action touch-primary" aria-label="Импульс"><span aria-hidden="true">◎</span><small>ИМПУЛЬС</small></button>
+      </div>
+    </div>
+
+    <section id="overlay" aria-labelledby="overlayTitle">
+      <div class="overlay-frame">
+        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–03 · КОНТУР СОПРОТИВЛЕНИЯ</span></div>
+        <div class="overlay-grid">
+          <div class="overlay-content">
+            <div class="eyebrow"><span>NV // 03</span> КОНТУР СОПРОТИВЛЕНИЯ</div>
+            <h1 id="overlayTitle">NEON VEIL</h1>
+            <p id="overlayText">За Завесой остался живой сигнал. Пройдите трамвайное депо и насосную, затем вызовите кабину у реактора.</p>
+            <div class="overlay-actions">
+              <button type="button" id="startButton" class="primary-button">Начать вылазку</button>
+              <button type="button" id="restartButton" class="secondary-button">Начать заново</button>
+            </div>
+          </div>
+          <div class="terminal-art" aria-hidden="true">
+            <div class="terminal-coord"><span>RIFT / 03</span><span>∑ ≠ 0</span></div>
+            <div class="rift-grid"></div>
+            <svg class="rift-mark" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="riftLight" x1="23" y1="44" x2="213" y2="211" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#f7a3ff"/><stop offset=".52" stop-color="#a481ff"/><stop offset="1" stop-color="#68fff1"/>
+                </linearGradient>
+                <pattern id="termDots" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M1 1h1v1H1z" fill="#cbb1ff" fill-opacity=".7"/></pattern>
+              </defs>
+              <circle cx="120" cy="120" r="96" stroke="#a481ff" stroke-opacity=".35" stroke-dasharray="1 6" stroke-width="2"/>
+              <path d="M120 10v18m0 184v18M10 120h18m184 0h18" stroke="#a481ff" stroke-opacity=".5"/>
+              <path d="M120 24 202 73v94l-82 49-82-49V73z" stroke="#7671ff" stroke-opacity=".25"/>
+              <path d="M120 42 188 81v78l-68 39-68-39V81z" fill="url(#termDots)" fill-opacity=".33" stroke="url(#riftLight)" stroke-opacity=".55"/>
+              <path d="M120 45 173 118 120 193 67 118z" fill="#15102d" stroke="url(#riftLight)" stroke-width="1.7"/>
+              <path d="M120 45v148m-53-75 53 23 53-23m-95 15 42-71 40 68" stroke="url(#riftLight)" stroke-opacity=".53"/>
+              <path d="M120 78l21 39-21 45-22-45z" fill="#c6f5ff" fill-opacity=".14" stroke="url(#riftLight)" stroke-width="2"/>
+              <path d="m119 95 11 24-12 21-9-21z" fill="#d5fcff"/>
+              <path d="M37 107h50m-21 9h-4m78-9h58m-26 30h23m-152 4h74m36 13h18m-30-59h27" stroke="url(#riftLight)" stroke-opacity=".84"/>
+              <path d="M27 176v29h29m157-29v29h-29M27 64V35h29m157 29V35h-29" stroke="#8f91ce" stroke-opacity=".61"/>
+            </svg>
+            <div class="terminal-bar"><span>ОБЪЕКТ: ЗАВЕСА</span><span class="blink">● ONLINE</span></div>
+          </div>
+        </div>
+        <ol class="field-guide" aria-label="Краткий инструктаж">
+          <li><strong>Сверьтесь с радаром</strong><span>Текущая цель указана слева вверху, схема сектора справа.</span></li>
+          <li><strong>Подойдите к объекту</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
+          <li><strong>Следите за зарядом</strong><span>Удерживайте пробел или кнопку импульса. Рывком уходите из зоны атаки, собирайте заряд.</span></li>
+        </ol>
+        <section class="session-settings" aria-label="Настройки игры">
+          <span class="settings-label">НАСТРОЙКИ</span>
+          <label class="setting"><span>Графика</span><select id="graphicsQuality">
+            <option value="auto">Авто</option>
+            <option value="low" selected>Низкая</option>
+            <option value="medium">Средняя</option>
+            <option value="high">Высокая</option>
+          </select></label>
+          <label class="setting"><span>Звук</span><input id="volume" type="range" min="0" max="100" value="70"></label>
+          <span id="renderMode" class="render-mode"></span>
+        </section>
+        <div class="overlay-footer">
+          <div class="desktop-hints"><span><kbd>WASD</kbd> ход</span><span><kbd>МЫШЬ / ←→</kbd> обзор</span><span><kbd>SPACE</kbd> импульс</span><span><kbd>SHIFT</kbd> рывок</span><span><kbd>E</kbd> действие</span><span><kbd>ESC</kbd> пауза</span></div>
+          <div class="touch-hints"><span>Джойстик слева · обзор свайпом справа</span><span>Телефон удобнее держать горизонтально</span></div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="utility" aria-label="Управление игрой">
+      <button type="button" id="muteButton" aria-label="Выключить звук" title="Выключить звук"><span aria-hidden="true">♫</span></button>
+      <button type="button" id="fullscreenButton" aria-label="На весь экран" title="На весь экран"><span aria-hidden="true">⛶</span></button>
+      <button type="button" id="pauseButton" aria-label="Пауза" title="Пауза"><span aria-hidden="true">Ⅱ</span></button>
+    </nav>
+    <noscript>Для игры включите JavaScript.</noscript>
+  </main>
+  <script type="module" src="./main.js?v=0.3.0"></script>
+</body>
+</html>

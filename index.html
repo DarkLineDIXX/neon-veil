@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100b1c">
   <meta name="description" content="NEON VEIL — атмосферный браузерный ASCII-хоррор. Пройдите трамвайное депо, насосную и реактор. Узнайте, что случилось за Завесой.">
-  <title>NEON VEIL v0.2 • Протокол разлома</title>
-  <link rel="stylesheet" href="./style.css?v=0.2.0">
+  <title>NEON VEIL v0.3 • Контур сопротивления</title>
+  <link rel="stylesheet" href="./style.css?v=0.3.0">
 </head>
 <body data-state="menu">
   <main id="shell" aria-label="NEON VEIL">
     <canvas id="screen" aria-label="Игровое поле"></canvas>
+    <canvas id="viewmodel" aria-hidden="true"></canvas>
 
     <div id="hud" class="hidden">
       <div class="hud-top">
@@ -21,11 +22,13 @@
       </div>
       <section class="mission" aria-label="Текущее задание">
         <div class="mission-caption"><span aria-hidden="true">◇</span> ЗАДАНИЕ</div>
+        <div id="districtName"></div>
         <div id="objective" aria-live="polite"></div>
         <div id="questDetails"></div>
       </section>
       <figure class="radar-panel"><figcaption>СХЕМА СЕКТОРА</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+      <div id="toolReadout" aria-label="Состояние инструмента"><span>ИМПУЛЬСНЫЙ КОНТУР</span><strong id="toolState">ГОТОВ</strong></div>
       <div id="prompt" role="status"></div>
       <div id="message" role="status" aria-live="polite"></div>
       <div class="hud-meters">
@@ -47,10 +50,10 @@
 
     <section id="overlay" aria-labelledby="overlayTitle">
       <div class="overlay-frame">
-        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–02 · ПРОТОКОЛ РАЗЛОМА</span></div>
+        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–03 · КОНТУР СОПРОТИВЛЕНИЯ</span></div>
         <div class="overlay-grid">
           <div class="overlay-content">
-            <div class="eyebrow"><span>NV // 02</span> ПРОТОКОЛ РАЗЛОМА</div>
+            <div class="eyebrow"><span>NV // 03</span> КОНТУР СОПРОТИВЛЕНИЯ</div>
             <h1 id="overlayTitle">NEON VEIL</h1>
             <p id="overlayText">За Завесой остался живой сигнал. Пройдите трамвайное депо и насосную, затем вызовите кабину у реактора.</p>
             <div class="overlay-actions">
@@ -85,7 +88,7 @@
         <ol class="field-guide" aria-label="Краткий инструктаж">
           <li><strong>Сверьтесь с радаром</strong><span>Текущая цель указана слева вверху, схема сектора справа.</span></li>
           <li><strong>Подойдите к объекту</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
-          <li><strong>Следите за зарядом</strong><span>Импульс и рывок тратят энергию. Ячейки восполняют запас.</span></li>
+          <li><strong>Следите за зарядом</strong><span>Удерживайте пробел или кнопку импульса. Рывком уходите из зоны атаки, собирайте заряд.</span></li>
         </ol>
         <section class="session-settings" aria-label="Настройки игры">
           <span class="settings-label">НАСТРОЙКИ</span>
@@ -112,6 +115,6 @@
     </nav>
     <noscript>Для игры включите JavaScript.</noscript>
   </main>
-  <script type="module" src="./main.js?v=0.2.0"></script>
+  <script type="module" src="./main.js?v=0.3.0"></script>
 </body>
 </html>

@@ -1,13 +1,17 @@
-import { Game } from './game.js?v=0.2.0';
-import { Renderer } from './render.js?v=0.2.0';
-import { GameAudio } from './audio.js?v=0.2.0';
+import { Game } from './game.js?v=0.3.0';
+import { Renderer } from './render.js?v=0.3.0';
+import { GameAudio } from './audio.js?v=0.3.0';
+import { Viewmodel } from './viewmodel.js?v=0.3.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
 const renderer = new Renderer($('screen'));
+const viewmodel = new Viewmodel($('viewmodel'));
 const keys = new Set();
 const input = {forward:0, strafe:0, turn:0};
 let moveX=0, moveY=0, look=0, pitch=0, last=0, previous='', muted=false;
+let pulsePointer=null, pulseHeld=false, feedbackUntil=0, feedback='', lastStage=0;
+let overlayElapsed=0;
 let accumulator=0, hudElapsed=0, frames=0, fpsTime=0, measuredFps=0, renderElapsed=0, rafSamples=[], firstFrame=true;
 let movePointer=null, lookPointer=null, lookX=0, lookY=0, dragPointer=null, mouseX=0, mouseY=0;
 const overlay=$('overlay'), canvas=$('screen'), body=document.body;
@@ -22,7 +26,14 @@ let quality=storage.get('neon-veil-quality','low');
 if(!['auto','low','medium','high'].includes(quality))quality='auto';
 function unlockAudio(){if(!muted)audio.unlock()}
 audio.setVolume(volume/100);audio.setMuted(muted);
-game.onEvent=(event,detail)=>audio.event(event,detail,game);
+game.onEvent=(event,detail)=>{
+  audio.event(event,detail,game);
+  viewmodel.event?.(event,detail);
+  if(event==='pulse'&&!(feedback==='banish'&&game.time<feedbackUntil)){feedback=detail?.hit?'hit':'pulse';feedbackUntil=game.time+.19;}
+  if(event==='banish'){feedback='banish';feedbackUntil=game.time+.28;}
+  if(event==='blocked'){feedback='blocked';feedbackUntil=game.time+.24;}
+  if(event==='start'||event==='stage'){feedback='';feedbackUntil=0;}
+};
 function soundToggle(){
   muted=!muted;storage.set('neon-veil-muted',muted?'1':'0');
   audio.setMuted(muted);
@@ -35,7 +46,7 @@ $('muteButton')?.addEventListener('click',soundToggle);
 const qualityInput=$('graphicsQuality'), volumeInput=$('volume');
 function applyQuality(next){
   if(!['auto','low','medium','high'].includes(next))return;
-  quality=next;storage.set('neon-veil-quality',quality);renderer.setQuality?.(quality);
+  quality=next;storage.set('neon-veil-quality',quality);renderer.setQuality?.(quality);viewmodel.setQuality?.(quality);
   setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));
 }
 if(qualityInput){qualityInput.value=quality;qualityInput.addEventListener('change',()=>applyQuality(qualityInput.value))}
@@ -43,7 +54,7 @@ if(volumeInput){volumeInput.value=volume;volumeInput.addEventListener('input',()
 applyQuality(quality);
 $('restartButton')?.addEventListener('click',()=>{clearInput();unlockAudio();game.restart()});
 function clearInput(){
-  keys.clear();moveX=moveY=look=pitch=accumulator=0;movePointer=lookPointer=dragPointer=null;
+  keys.clear();pulseHeld=false;pulsePointer=null;moveX=moveY=look=pitch=accumulator=0;movePointer=lookPointer=dragPointer=null;
   const knob=$('moveKnob');
   knob?.style.setProperty('--move-x','0px');knob?.style.setProperty('--move-y','0px');
 }
@@ -68,7 +79,11 @@ $('fullscreenButton')?.addEventListener('click',async()=>{
 });
 for(const [id,action] of [['pulseButton','pulse'],['dashButton','dash'],['interactButton','interact']]){
   const el=$(id);
-  el?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();activeAction(action)});
+  el?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
+    if(action==='pulse'){pulsePointer=e.pointerId;try{el.setPointerCapture(e.pointerId)}catch{}}
+    activeAction(action)
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])el?.addEventListener(name,e=>{if(pulsePointer===e.pointerId)pulsePointer=null;});
   el?.addEventListener('click',e=>{if(e.detail===0)activeAction(action)});
 }
 document.addEventListener('keydown',e=>{
@@ -91,7 +106,7 @@ document.addEventListener('pointerlockchange',()=>{
 canvas.addEventListener('pointerdown',e=>{
   if(game.status!=='playing'||e.pointerType==='touch')return;
   unlockAudio();
-  if(document.pointerLockElement===canvas){activeAction('pulse');return;}
+  if(document.pointerLockElement===canvas){if(e.button===0){pulseHeld=true;activeAction('pulse')}return;}
   // Optional desktop pointer lock. Drag-to-look remains available when unsupported.
   if(canvas.requestPointerLock&&!isTouch()){
     try{const p=canvas.requestPointerLock();p?.catch?.(()=>{});}catch{}
@@ -105,6 +120,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',e=>{if(dragPointer===e.pointerId){dragPointer=null}});
 canvas.addEventListener('pointercancel',()=>{dragPointer=null});
+document.addEventListener('pointerup',e=>{if(e.button===0)pulseHeld=false;});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const pad=$('movePad'),knob=$('moveKnob');
 function updateMove(e){
@@ -143,6 +159,7 @@ function drawRadar(){
     }
   }
   ctx.drawImage(radarBackground,0,0);
+  for(const e of game.actors||[]){if(!e.alive||!(e.alert>0)||Math.hypot(e.x-game.player.x,e.y-game.player.y)>9)continue;ctx.fillStyle=e.charge>0?'#ffd388':'#db6a85';ctx.fillRect(ox+e.x*step-1,oy+e.y*step-1,2,2);}
   const icons={core:'#65f6e5',terminal:'#65f6e5',switch:'#65f6e5',generator:'#f8d57d',beacon:'#f8d57d',door:'#f59c6c',exit:'#8effa9',log:'#b58aff',loot:'#b58aff',med:'#89f7a9',cell:'#85cfff',crate:'#e6be86',hazard:'#fc7495'};
   for(const e of game.entities||[]){
     if(!e.alive||!icons[e.type])continue;
@@ -176,6 +193,17 @@ function showState(){
   }
   const p=game.player||{};
   updateMeters(p);
+  const ready=p.tool?.ready??(p.energy>=16&&game.pulseCooldown<=0);
+  const toolState=p.tool?.state||'idle';
+  setText('toolState',p.energy<16?'НАКОПЛЕНИЕ':toolState==='interact'?'КОНТАКТ':toolState==='dash'?'СТАБИЛИЗАЦИЯ':ready?'ГОТОВ':'ВОССТАНОВЛЕНИЕ');
+  $('toolReadout').dataset.ready=String(ready);
+  if(lastStage!==game.stage){lastStage=game.stage;setText('districtName',game.stageName||'');}
+  $('crosshair').dataset.feedback=game.time<feedbackUntil?feedback:'';
+  $('crosshair').dataset.ready=String(ready);
+  $('hud').dataset.damage=String(p.hit>.1);$('hud').dataset.dash=String(p.dashing>0);
+  $('pulseButton')?.classList.toggle('unready',!ready);
+  $('interactButton')?.classList.toggle('active',!!game.prompt);
+
   setText('stage',String(game.stage??1).padStart(2,'0')+'/'+String(game.totalStages||3).padStart(2,'0'));setText('score',String(game.score??0).padStart(5,'0'));
   setText('objective',game.objective||'');setText('message',game.message||'');setText('prompt',game.prompt||'');
   setText('questDetails',game.questDetails||game.stageName||'');setVisible($('restartButton'),game.status==='paused');
@@ -194,14 +222,19 @@ function update(now){
     accumulator=Math.min(accumulator+dt,STEP*5);
     let n=0;
     while(accumulator>=STEP && n++<5){
-      input.look=look;input.pitch=pitch;look=pitch=0;game.tick(STEP,input);accumulator-=STEP;
+      input.look=look;input.pitch=pitch;look=pitch=0;game.tick(STEP,input);
+      if((keys.has('Space')||pulseHeld||pulsePointer!==null)&&game.pulseCooldown<=0&&game.player.energy>=16)game.pulse();
+      accumulator-=STEP;
     }
   }else accumulator=0;
   audio.update(game,dt);
   // The GPU path draws once per frame; menu/paused only 15 fps.
   renderElapsed+=dt;
   if(game.map&&game.player&&(playing||firstFrame||renderElapsed>=1/15)){
-    renderer.draw(game,Math.min(.14,renderElapsed));renderElapsed=0;firstFrame=false;
+    const frameDt=Math.min(.14,renderElapsed);renderer.draw(game,frameDt);
+    overlayElapsed+=frameDt;
+    if(renderer.stats?.backend!=='Canvas 2D'||overlayElapsed>=1/30||firstFrame){viewmodel.draw(game,Math.min(.14,overlayElapsed));overlayElapsed=0;}
+    renderElapsed=0;firstFrame=false;
   }
   if(playing&&elapsed>0&&elapsed<.5){frames++;fpsTime+=elapsed;rafSamples.push(elapsed);if(fpsTime>=1){measuredFps=Math.round(frames/fpsTime);frames=fpsTime=0;const sorted=rafSamples.sort((a,b)=>a-b);document.body.dataset.fps=String(measuredFps);document.body.dataset.p95Ms=String(Math.round((sorted[Math.floor((sorted.length-1)*.95)]||0)*1000));rafSamples=[];}}
   else if(!playing){frames=fpsTime=0;rafSamples=[];}
@@ -209,8 +242,9 @@ function update(now){
   if(previous!==game.status||hudElapsed>=.10){showState();hudElapsed=0;}
   requestAnimationFrame(update);
 }
-window.addEventListener('resize',()=>renderer.resize());
-window.addEventListener('orientationchange',()=>renderer.resize());
-renderer.resize();
+const resize=()=>{renderer.resize();viewmodel.resize()};
+window.addEventListener('resize',resize);
+window.addEventListener('orientationchange',resize);
+resize();
 showState();
 requestAnimationFrame(update);

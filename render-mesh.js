@@ -124,6 +124,20 @@ export function world(map,stage){
   for(let j=0;j<3;j++){const x=W-2.3,z=H-2.1-j*1.21;g.bar([x,1.84,z],[x,3.7+j*.25,z],.032,p.str);
    g.box(x,3.7+j*.25,z,.10,.08,.10,p.sign,3);}
  }
+ // District nameplates, maintenance grilles and cable bundles sit flush on collision surfaces.
+ // Contrasting panels help orientation in peripheral vision, beyond uniform corridor tiles.
+ for(let z=1;z<H-1;z++)for(let x=1;x<W-1;x++){
+   const ch=map[z][x];if(!isWall(ch)||hash(x+13,z-9)<.85)continue;
+   for(const [dx,dz,a] of [[0,-1,0],[1,0,Math.PI/2],[0,1,Math.PI],[-1,0,-Math.PI/2]]){
+    const n=map[z+dz]?.[x+dx];if(!n||isWall(n))continue;
+    const yy=stage===3?.86:1.06;
+    g.set(x+.5+dx*.5,0,z+.5+dz*.5,a);
+    g.box(0,yy,-.037,.53,.20,.055,black);g.box(0,yy+.10,-.071,.55,.012,.012,p.sign,3);
+    // Simple graphic signage instead of a texture or proprietary font.
+    for(let q=0;q<3;q++){const off=(q-1)*.14;g.bar([off-.042,yy-.037,-.071],[off+.042,yy+.037,-.071],.013,p.str,0);g.bar([off+.042,yy+.037,-.071],[off+.042,yy-.038,-.071],.013,p.str);}
+    g.identity();break;
+   }
+ }
  // Original skyline: vent towers, antenna masts and thin industrial windows. Exterior inaccessible.
  for(let side=0;side<4;side++){const N=side%2?H:W;
   for(let j=-2;j<N+3;j+=2){const h=hash(j+19,side+56), h2=hash(j+7,side);
@@ -137,29 +151,109 @@ export function world(map,stage){
   }}
  return g;
 }
-// Canonical meshes: small discrete poses share GPU buffers between all actors.
-export function model(type,pose=0,mode=0,stage=1){
+// Shared articulated keyframes. Every stance uses connected limb endpoints;
+// cached 12-frame locomotion and 6-frame action poses keep the GPU draw count flat.
+const profiles={
+ shade:{s:.99,w:.131,r:.054,body:[.32,.24,.34],armor:[.63,.48,.63],eye:[1.35,.26,.64],leg:.49,stride:.24},
+ warden:{s:1.19,w:.23,r:.080,body:[.23,.37,.43],armor:[.51,.68,.69],eye:aqua,leg:.49,stride:.17},
+ brute:{s:1.24,w:.29,r:.112,body:[.40,.30,.22],armor:[.75,.47,.29],eye:gold,leg:.40,stride:.23},
+ boss:{s:1.64,w:.25,r:.081,body:[.30,.24,.39],armor:[.73,.56,.83],eye:[1.28,.26,1.21],leg:.49,stride:.17}
+};
+const smooth=x=>x*x*(3-2*x);
+const mix=(a,b,k)=>a+(b-a)*k;
+const sat=x=>Math.max(0,Math.min(1,x));
+function avatar(g,type,pose,anim,stage,mode){
+ const pr=profiles[type],phase=pose*T/12,progress=sat(pose/5),gait=anim==='walk'||anim==='alert',wind=anim==='charge'?smooth(progress):0,
+   strike=anim==='attack'?Math.sin(progress*Math.PI*.94):0,recoil=anim==='hurt'?Math.sin(progress*Math.PI):0,
+   recover=anim==='recover'?1-smooth(progress):0,death=anim==='dissolve'?smooth(progress):0;
+ const brute=type==='brute',boss=type==='boss',shade=type==='shade',warden=type==='warden',alt=cos(phase),bob=gait?Math.abs(sin(phase))*.045:sin(phase)*.012;
+ const hipY=pr.leg+bob-wind*.10-strike*.10-death*.36;
+ const hipZ=.02+wind*.04+recoil*.08;
+ const lean=.015+wind*.12-strike*.23+recoil*.20+recover*.06+death*.28;
+ const tilt=(strike*.11+death*.21+recoil*.075)*-1;
+ const w=pr.w,r=pr.r,body=pr.body,armor=pr.armor,inner=col(body,.63),optic=(mode&2)?white:wind>.1?gold:pr.eye;
+ g.set(0,0,0,0,pr.s);
+ const hipCenter=[0,hipY,hipZ],sternum=[tilt*.35,hipY+.29,hipZ+lean*.7],neck=[tilt,hipY+.43,hipZ+lean];
+ g.crystal(...hipCenter,w*.78,.10,.095,armor,0,.785,4);
+ g.bar(hipCenter,sternum,r*1.1,inner,0,r*.83,5);
+ g.crystal(...sternum,w,.205,.145*(brute?1.4:1),body,0,.65,6);
+ g.bar([sternum[0]-w*.55,sternum[1]+.035,sternum[2]-.08],[sternum[0]+w*.55,sternum[1]+.035,sternum[2]-.08],r*.55,armor);
+ g.crystal(sternum[0],sternum[1]+.018,sternum[2]-.119,.047+wind*.042,.075+wind*.045,.044,optic,3,.78,4);
+ const head=[neck[0]+tilt*.22,neck[1]+.12-death*.055,neck[2]-.045-death*.04];
+ g.bar(sternum,neck,r*.47,inner);
+ g.crystal(...head,w*(shade?.93:warden?.81:.76),brute?.125:.15,.134,armor,0,.79,4);
+ if(shade){g.bar([head[0]-.085,head[1]+.025,head[2]-.072],[head[0]-.016,head[1]-.017,head[2]-.136],.020,optic,3);
+ g.bar([head[0]+.085,head[1]+.025,head[2]-.072],[head[0]+.016,head[1]-.017,head[2]-.136],.020,optic,3);}
+ else {g.box(head[0],head[1]+.006,head[2]-.110,w*1.04,.035,.045,optic,3);g.box(head[0],head[1]-.051,head[2]-.104,w*.68,.042,.038,inner);}
+ for(const k of [-1,1]){
+   const fl=k*alt,stride=gait?pr.stride:0;
+   const sole=[k*(w*.54+wind*.052+death*.13),.04+(gait?Math.max(0,k*sin(phase))*.10:0),fl*stride+wind*k*.085-strike*.07* Number(k===-1)+death*.12];
+   const joint=[k*w*.41,hipY,hipZ];
+   const knee=[mix(joint[0],sole[0],.5)+k*.023,mix(joint[1],sole[1],.49),mix(joint[2],sole[2],.50)-.055-wind*.078-strike*.06];
+   g.bar(joint,knee,r,body,0,r*.75,5);g.crystal(...knee,r*.85,r*.84,r*.80,armor,0,.78,4);
+   g.bar(knee,sole,r*.72,armor,0,r*.51,5);g.box(sole[0],sole[1]+.016,sole[2]-.052,r*1.46,.076,r*2.9,inner);
+   g.box(sole[0],sole[1]+.052,sole[2]-.074,r*1.18,.019,r*1.45,pr.eye,3);
+   // Heavy Warden tower-armor, hunched Brute fists, thin Shade claws, spined Crown.
+   const sh=[sternum[0]+k*w,sternum[1]+.09,sternum[2]+.012];
+   const armOut=(wind*.24+strike*.12+death*.13);
+   const elbow=[sh[0]+k*(r*.85+armOut*.54),sh[1]-.19+wind*.12+strike*.10-death*.03,sh[2]+fl*stride*.7-wind*.07-strike*.21];
+   const palm=[elbow[0]+k*(.045+armOut*.66),elbow[1]-.18+wind*.36+strike*.15+recover*.04,elbow[2]+fl*stride*.5-wind*.15-strike*.28];
+   g.crystal(...sh,r*(brute?1.6:warden?1.8:1.13),r*(warden?1.9:1.2),r*(brute?1.8:1.2),armor,0,.785,4);
+   g.bar(sh,elbow,r*.82,body,0,r*.64,5);g.crystal(...elbow,r*.74,r*.74,r*.74,inner,0,.7,4);
+   g.bar(elbow,palm,r*(brute?1.21:warden?1.0:.7),armor,0,r*(brute?1.20:.53),5);
+   g.crystal(...palm,r*(brute?1.5:warden?1.05:.61),r*(brute?1.34:1.05),r*(brute?1.3:.72),body,0,.78,4);
+   if(shade){for(let n=-1;n<=1;n++)g.bar([palm[0]+n*r*.45,palm[1],palm[2]],[palm[0]+n*r*.75,palm[1]-.095+strike*.08,palm[2]-.086],.013,optic,3,.003);}
+   else{g.bar([palm[0]-.032,palm[1],palm[2]-.054],[palm[0]+.032,palm[1],palm[2]-.054],r*.29,optic,3);}
+   if(warden){g.box(sh[0]+k*.038,sh[1]+.036,sh[2]+.018,r*1.28,.24,r*2.4,body);g.box(sh[0]+k*.038,sh[1]+.040,sh[2]-.083,r*.88,.054,.015,optic,3);}
+   if(boss||shade){g.bar([sh[0]*.65,sh[1],sh[2]+.07],[sh[0]+k*.08,sh[1]+(boss?.35:.20),sh[2]+.11+wind*.11],r*.70,armor,0,.003);}
+   if(boss){g.bar([head[0]+k*.07,head[1]+.073,head[2]],[head[0]+k*.20,head[1]+.255,head[2]+.025],.043,armor,0,.004);
+   g.bar([head[0]+k*.072,head[1]+.105,head[2]-.014],[head[0]+k*.15,head[1]+.219,head[2]-.003],.016,optic,3,.003);}
+ }
+ // Charge opens an actual chest iris; the attack passes through a distinct extended pose.
+ if(wind>.02||strike>.05){
+   const aperture=wind*.09+strike*.19;
+   for(let j=0;j<5;j++){const a=j*T/5+phase*.2,x=sternum[0]+cos(a)*aperture,y=sternum[1]+sin(a)*aperture;
+     g.crystal(x,y,sternum[2]-.195-.07*strike,.016,.029,.017,optic,3,a,4);}
+ }
+}
+export function model(type,pose=0,mode=0,stage=1,anim='walk'){
  const g=new Mesh(4096), p=palette(stage),step=pose*Math.PI/4, A=sin(step),C=cos(step);
- const hot=(mode&2)?white:(mode&4)?gold:red, armored=type==='warden'||type==='brute'||type==='boss';
- if(armored||type==='shade'){
-  const boss=type==='boss',s=boss?1.72:armored?1.20:.96;g.set(0,0,0,0,s);
-  const wide=armored?.21:.13,body=armored?[.36,.33,.42]:[.30,.21,.33],light=[.57,.46,.48],cw=armored?.093:.056;
-  // Long forward-canted torso, scapulae, segmented limbs, a bright slit under the armored hood.
-  g.crystal(0,.75,.015,wide,.29,.12,body,0,.52,5);g.crystal(0,.49,.018,wide*.78,.115,.11,light,0,.2,5);
-  g.crystal(0,1.02,-.025,wide*.75,.165,.13,body,0,.785,4);g.box(0,1.025,-.13,wide*1.21,.033,.048,hot,3);
-  g.crystal(0,.78,-.096,.067,.093,.035,hot,3,0,4);
-  for(const k of [-1,1]){
-   const swing=k*A, hip=[k*.087,.51,0],knee=[k*.13,.29,-.035-swing*.11],foot=[k*.147,.06,.028+swing*.105];
-   g.bar(hip,knee,cw,body,0,cw*.78,5);g.bar(knee,foot,cw*.73,light,0,cw*.39);g.bar(foot,[foot[0],.024,foot[2]-.10],cw*.68,body,0,cw*.70);
-   const sh=[k*(wide+.02),.87,.014],el=[k*(wide+.106),.64,.013+swing*.085],tip=[k*(wide+.17),.41,-.06+swing*.08];
-   g.crystal(...sh,cw*1.24,cw*1.22,cw*1.20,light);g.bar(sh,el,cw*.70,body,0,cw*.56);g.bar(el,tip,cw*.68,light,0,cw*.23);
-   g.bar(tip,[tip[0]+k*.019,tip[1]-.085,tip[2]-.07],.021,hot,3,.004);
-   g.bar([k*wide*.70,.77,.09],[k*(wide+.10),1.13,.17],.064,body,0,.006);
-   if(boss)g.bar([k*.10,1.08,.03],[k*.30,1.35,.12],.085,gold,0,.005);}
+ const hot=(mode&2)?white:(mode&4)?gold:red;
+ if(profiles[type]){
+  avatar(g,type,pose,anim,stage,mode);
  }else if(type==='drone'){
-  g.crystal(0,.80,0,.19,.14,.19,steel,0,.78,4);g.box(0,.81,-.15,.14,.045,.065,hot,3);
-  for(let j=0;j<4;j++){const a=j*T/4+.78, x=.27*cos(a),z=.27*sin(a);
-   g.bar([x*.28,.80,z*.28],[x,.81,z],.037,steel);g.bar([x-.105*cos(step+j),.82,z-.105*sin(step+j)],[x+.105*cos(step+j),.82,z+.105*sin(step+j)],.025,p.sign,3);}
+  const progress=sat(pose/5),wind=anim==='charge'?smooth(progress):0,strike=anim==='attack'?Math.sin(progress*Math.PI):0,
+       hurt=anim==='hurt'?Math.sin(progress*Math.PI):0,death=anim==='dissolve'?smooth(progress):0;
+  const hover=.73+.045*sin(pose*T/12)-death*.57,forward=wind*.09-strike*.14;
+  g.crystal(0,hover,forward,.19,.14,.19,steel,0,.78,5);g.crystal(0,hover+.067,forward,.128,.105,.131,[.43,.59,.65],0,.78,4);
+  g.box(0,hover+.009,forward-.15,.16,.050,.065,hot,3);
+  for(let j=0;j<4;j++){const a=j*T/4+.78, x=(.26+.09*wind)*cos(a),z=(.26+.09*wind)*sin(a)+forward;
+   const dy=.03*hurt*(j%2?1:-1)-death*.11;
+   g.bar([x*.25,hover,forward],[x,hover+dy,z],.037,steel);
+   g.crystal(x,hover+dy,z,.093,.039,.093,black,0,a,5);
+   for(let k=0;k<2;k++){const aa=k*Math.PI+a+step*1.7;
+   g.bar([x-.13*cos(aa),hover+dy+.040,z-.13*sin(aa)],[x+.13*cos(aa),hover+dy+.040,z+.13*sin(aa)],.016,p.sign,3);}
+   g.crystal(x,hover+dy-.045,z,.041,.067+(wind+strike)*.065,.041,aqua,3,a,4);
+  }
+  if(wind>.05||strike>.05)g.ring(0,hover,forward-.14,.14+wind*.075,.12+strike*.07,.011,hot,3,step,8);
+ }else if(type==='pulseFX'){
+  // Energy disturbance: an abstract shard of refracted light, no physical projectile parts.
+  const k=1-pose/8;
+  g.crystal(0,0,0,.056*k,.052*k,.48,aqua,3,.78,4);
+  for(let j=0;j<3;j++){
+   const a=j*T/3+pose*.6;g.bar([cos(a)*.052,sin(a)*.052,.23],[cos(a)*.016,sin(a)*.016,-.52],.009,white,3,.002);
+  }
+ }else if(type==='waveFX'||type==='impactFX'||type==='deathFX'){
+  const t=pose/7;
+  if(type==='waveFX'){
+   const rad=.075+t*.56;
+   g.ring(0,.0,0,rad,rad,.009+.013*(1-t),gold,3,t*.9,12);
+   g.ring(0,.0,0,rad*.75,rad*.75,.009,aqua,3,-t,10,0,Math.PI*1.67);
+  }else{
+   for(let j=0;j<7;j++){const a=j*T/7,jitter=.7+hash(j,stage)*.65,d=(.04+t*.48)*jitter;
+    const x=cos(a)*d,y=sin(a)*d*.61,z=sin(a*2.)*d*.88,r=.028*(1-t)+.007;
+    g.crystal(x,y,z,r*.55,r*1.6,r,type==='deathFX'?p.sign:aqua,3,a,4);}
+  }
  }else if(type==='core'||type==='beacon'||type==='generator'){
   const enabled=!!(mode&1),c=enabled?lime:p.sign;
   g.box(0,.07,0,.48,.14,.48,black);g.box(0,.17,0,.39,.08,.39,p.str);

@@ -52,6 +52,7 @@ test('watcher windup warns, evasion avoids damage; exposed operator takes damage
  const e=g.actors.find(e=>e.type==='warden');Object.assign(g.player,{x:8.5,y:3.5});
  Object.assign(e,{x:10.5,y:3.5,cooldown:0});g.tick(1/60);assert.ok(e.charge>0);assert.ok(events.includes('charge'));
  advance(g,53,{strafe:1});assert.equal(g.player.hp,100);
+ assert.equal(e.anim,'attack');advance(g,32);
  Object.assign(g.player,{x:8.5,y:3.5});Object.assign(e,{x:10.5,y:3.5,cooldown:0,sense:0});
  advance(g,57);assert.equal(g.player.hp,83);assert.ok(events.includes('enemy-attack'));
 });
@@ -98,3 +99,32 @@ function run(useBoost,step=1/60){
 }
 test('entire campaign survives at 60Hz, no optional power assist',()=>run(false));
 test('entire campaign survives at 30Hz with optional power assist',()=>run(true,1/30));
+
+
+test('energy tool and effects: immediate response, kick, recover, ready, bounded lifetime',()=>{
+ const g=play(),p=g.player;
+ for(const e of g.actors)e.alive=false;
+ g.player.angle=0;assert.equal(p.tool.ready,true);
+ assert.ok(g.pulse());assert.equal(p.tool.state,'pulse');assert.equal(p.tool.kick,1);assert.equal(p.tool.ready,false);
+ let f=g.effects.find(e=>e.type==='pulse');assert.ok(f&&f.tx>f.x&&f.progress===0);
+ advance(g,9);assert.equal(p.tool.state,'recover');assert.ok(p.tool.kick<1&&p.tool.kick>0);assert.ok(p.tool.heat>0);
+ advance(g,24);assert.equal(p.tool.state,'idle');assert.equal(p.tool.ready,true);assert.equal(g.effects.length,0);
+ const initial=p.stride;advance(g,13,{forward:1,strafe:.3,turn:.25});assert.notEqual(p.stride,initial);assert.ok(p.turn>0&&p.strafe>0);
+ assert.ok(g.dash());assert.equal(p.tool.state,'dash');advance(g,24);assert.equal(p.tool.state,'idle');
+ at(g,'log');assert.ok(g.interact());assert.equal(p.tool.state,'interact');advance(g,30);assert.equal(p.tool.state,'idle');
+});
+test('hostile locomotion, attack state, stagger and dissolve are persistent, not single-frame',()=>{
+ const g=play(),e=g.actors.find(o=>o.type==='shade'),p=g.player;
+ Object.assign(e,{x:6.5,y:7.5,cooldown:9,sense:0});Object.assign(p,{x:2.5,y:7.5,angle:0});
+ const x=e.x;advance(g,30);assert.ok(e.x<x);assert.ok(e.travel>.5);assert.ok(e.moving>.2);assert.ok(Math.abs(e.yaw)>1);
+ assert.ok(g.pulse());assert.equal(e.alive,false);assert.equal(e.anim,'dissolve');assert.equal(e.deadAt,g.time);
+ advance(g,12);assert.ok(e.dissolve>0&&e.dissolve<1);assert.ok(g.effects.some(f=>f.type==='dissolve'));
+ advance(g,45);assert.equal(e.dissolve,1);assert.ok(!g.effects.some(f=>f.type==='dissolve'));
+ g.setup(2);
+ const w=g.actors.find(o=>o.type==='warden');
+ Object.assign(g.player,{x:8.5,y:4.5,angle:0});Object.assign(w,{x:10.5,y:4.5,cooldown:0,sense:0});
+ advance(g,4);assert.equal(w.anim,'charge');assert.ok(w.animProgress>0);
+ const aimX=w.aimX,aimY=w.aimY;assert.ok(g.pulse());assert.equal(w.alive,true);assert.equal(w.anim,'hurt');assert.equal(w.charge,0);
+ advance(g,12);assert.equal(w.anim,'hurt');assert.ok(w.animTime>.1&&w.animProgress<1);assert.ok(w.x>aimX);
+ advance(g,18);assert.notEqual(w.anim,'hurt');assert.ok(g.player.hp===100&&aimY===4.5);
+});

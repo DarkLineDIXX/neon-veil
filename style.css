@@ -269,3 +269,31 @@ body[data-state=victory] .terminal-art { background:radial-gradient(ellipse at c
 @media (any-pointer:coarse) and (max-height:405px) and (orientation:landscape) {
   #message { bottom:calc(var(--bottom) + 50px); }
 }
+
+/* v0.3: quiet weapon-status and responsive aiming feedback */
+#viewmodel { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; }
+#districtName { font-size:.62rem; color:#e1c8ff; margin:.38rem 0 0; letter-spacing:.08em; text-transform:uppercase; }
+#toolReadout { position:absolute; left:50%; top:calc(50% - 48px); transform:translateX(-50%); display:grid; text-align:center; gap:2px; pointer-events:none; }
+#toolReadout span { font-size:.45rem; letter-spacing:.15em; color:#c2afdf; text-shadow:1px 1px #0b0814; }
+#toolReadout strong { color:#a2ffe6; font-size:.56rem; letter-spacing:.13em; text-shadow:1px 1px #0b0814; }
+#toolReadout[data-ready=false] strong { color:#ffcf90; }
+#crosshair[data-ready=false] { color:#f6b572; }
+#crosshair[data-feedback=pulse] { transform:translate(-50%,-50%) scale(1.45); color:#f2ffff; }
+#crosshair[data-feedback=hit],#crosshair[data-feedback=banish] { transform:translate(-50%,-50%) rotate(45deg) scale(1.25); color:#fff2b3; }
+#crosshair[data-feedback=banish] { color:#ff91c6; transform:translate(-50%,-50%) rotate(45deg) scale(1.6); }
+#crosshair[data-feedback=blocked] { color:#ff6287; }
+#pulseButton.unready { opacity:.67; border-color:#d9ad74; }
+@media (max-width:520px) { #districtName{font-size:.55rem} #toolReadout{top:calc(50% - 35px)} #toolReadout span{display:none} }
+
+#toolReadout { top:auto; bottom:calc(var(--bottom) + 46px); left:var(--left); transform:none; text-align:left; padding:.4rem .55rem; background:#130f21e8; border-left:2px solid #7de5cf; }
+#toolReadout span { font-size:.55rem; }
+#toolReadout strong { font-size:.63rem; }
+#toolReadout[data-ready=false] { border-color:#f6b572; }
+@media (any-pointer:coarse){#toolReadout{bottom:calc(var(--bottom) + var(--pad-size) + 52px);padding:.25rem .4rem;}#toolReadout span{display:none}}
+@media (max-width:520px){#toolReadout{display:none}}
+
+#viewmodel { inset:auto 20% 0 20%; width:60%; height:44%; }
+#hud::after { content:''; position:absolute; inset:0; pointer-events:none; border:5px solid transparent; }
+#hud[data-damage=true]::after { border-color:#ed406a99; }
+#hud[data-dash=true]::after { border:2px solid #84fff27a; }
+@media (max-width:650px){#viewmodel { inset:auto 5% 0 5%; width:90%; height:39%; }}
