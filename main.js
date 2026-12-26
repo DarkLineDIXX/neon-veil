@@ -1,7 +1,7 @@
-import { Game, WEAPONS } from './game.js?v=0.5.0';
-import { Renderer } from './render.js?v=0.5.0';
-import { GameAudio } from './audio.js?v=0.5.0';
-import { Viewmodel } from './viewmodel.js?v=0.5.0';
+import { Game, WEAPONS } from './game.js?v=0.6.0';
+import { Renderer } from './render.js?v=0.6.0';
+import { GameAudio } from './audio.js?v=0.6.0';
+import { Viewmodel } from './viewmodel.js?v=0.6.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
@@ -174,11 +174,15 @@ function drawRadar(){
   }
   ctx.drawImage(radarBackground,0,0);
   for(const e of game.actors||[]){if(!e.alive||!(e.alert>0)||Math.hypot(e.x-game.player.x,e.y-game.player.y)>9)continue;ctx.fillStyle=e.charge>0?'#ffd388':'#db6a85';ctx.fillRect(ox+e.x*step-1,oy+e.y*step-1,2,2);}
-  const icons={core:'#65f6e5',terminal:'#65f6e5',switch:'#65f6e5',generator:'#f8d57d',beacon:'#f8d57d',door:'#f59c6c',exit:'#8effa9',log:'#b58aff',loot:'#b58aff',med:'#89f7a9',cell:'#85cfff',crate:'#e6be86',hazard:'#fc7495',weapon:'#ffd88a',ammo:'#adce91'};
+  const icons={carrier:'#d9b1ff',core:'#65f6e5',terminal:'#65f6e5',switch:'#65f6e5',generator:'#f8d57d',beacon:'#f8d57d',door:'#f59c6c',exit:'#8effa9',log:'#b58aff',loot:'#b58aff',med:'#89f7a9',cell:'#85cfff',crate:'#e6be86',hazard:'#fc7495',weapon:'#ffd88a',ammo:'#adce91'};
   for(const e of game.entities||[]){
     if(!e.alive||!icons[e.type])continue;
     ctx.fillStyle=e.used||e.active?'#587981':icons[e.type];
-    ctx.fillRect(ox+e.x*step-step*.29,oy+e.y*step-step*.29,Math.max(2,step*.58),Math.max(2,step*.58));
+    if(e.type==='carrier'){
+      ctx.strokeStyle=e.flightState==='alert'||e.flightState==='arrive'||e.flightState==='drop'?'#ffcc98':'#c49eff';
+      const x=ox+e.x*step,y=oy+e.y*step,r=Math.max(2,step*.65);
+      ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();ctx.stroke();
+    }else ctx.fillRect(ox+e.x*step-step*.29,oy+e.y*step-step*.29,Math.max(2,step*.58),Math.max(2,step*.58));
   }
   const q=game.waypoint;if(q&&Number.isFinite(q.x)&&Number.isFinite(q.y)){ctx.strokeStyle='#ffffff';ctx.lineWidth=1.15;ctx.strokeRect(ox+q.x*step-step*.55,oy+q.y*step-step*.55,step*1.1,step*1.1);}
   const p=game.player;
@@ -211,6 +215,17 @@ function showState(){
   const imminent=threat.some(e=>e.charge>0);
   setText('threatText',imminent?'АТАКА':threat.length?'КОНТАКТ ×'+threat.length:'ТИХО');
   $('threatReadout').dataset.danger=imminent?'attack':threat.length?'alert':'quiet';
+  const alarm=game.alarm||{},carrier=(game.entities||[]).find(e=>e.type==='carrier'&&e.alive);
+  const state=alarm.state||carrier?.flightState||'patrol';
+  const alarmNames={patrol:'Воздушный патруль',quiet:'Воздушный патруль',idle:'Воздушный патруль',alert:'ОБНАРУЖЕНЫ · вызов',called:'ОБНАРУЖЕНЫ · вызов',arrive:'НОСИТЕЛЬ ПРИБЛИЖАЕТСЯ',incoming:'НОСИТЕЛЬ ПРИБЛИЖАЕТСЯ',drop:'ВЫСАДКА ПОДКРЕПЛЕНИЯ',active:'ПОДКРЕПЛЕНИЕ В СЕКТОРЕ',depart:'Носитель отходит',departed:'Носитель покинул сектор',disabled:'Носитель отключён',clear:'Тревога снята',done:'Подкрепление прибыло',complete:'Подкрепление прибыло',cooldown:'Повторный сигнал'};
+  const pending=Number(alarm.remaining)||0,hot=['alert','arrive','drop','incoming','called','active'].includes(state);
+  setText('alarmText',(alarmNames[state]||'В секторе тревога')+(pending>.01?' · '+Math.ceil(pending)+'с':''));
+  $('alarmReadout').dataset.alarm=hot?'hot':state==='disabled'||state==='clear'?'clear':'quiet';
+  setText('alarmCount',Number(alarm.spawned)>0?'Подкрепление: '+alarm.spawned:'');
+  const security=game.security;
+  const guards=Number.isFinite(security)?security:security?.remaining??0;
+  setText('securityText',guards>0?'Выход закрыт · '+(security&&game.securityText?game.securityText:guards):'');
+
 
   const ready=p.tool?.ready??(game.pulseCooldown<=0);
   const toolState=p.tool?.state||'idle', id=game.weaponId||'pistol';

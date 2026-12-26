@@ -1,6 +1,6 @@
 /*
  * NEON VEIL — original procedural sound design, no downloads or music.
- * Two shared filtered beds plus strictly bounded one-shot voices. Nothing is
+ * Three shared filtered beds plus strictly bounded one-shot voices. Nothing is
  * synthesised on the JS frame loop; Web Audio renders all audio-rate work.
  */
 const MAX_VOICES = 24;
@@ -56,7 +56,7 @@ function makeNoise(ctx, seconds, colour, seed) {
 
 // One-shot recordings synthesized in memory: detuned damped resonators,
 // mechanical impulses and broadband discharge. No external samples or music.
-const CUE_LENGTH = {collapse:.69, servo:.32, heavy:.47, impact:.28, arc:.28, pistol:.17, scattergun:.70, carbine:.24, equip:.30, dry:.14, snap:.12, latch:.26, rattle:.33, heel:.23, grate:.29, splash:.32};
+const CUE_LENGTH = {collapse:.69, servo:.32, heavy:.47, impact:.28, arc:.28, pistol:.17, scattergun:.70, carbine:.24, equip:.30, dry:.14, snap:.12, latch:.26, rattle:.33, heel:.23, grate:.29, splash:.32, needle:.21, enemyBurst:.42, flare:.77, alarm:.64, arrival:1.25, drop:.45, retreat:.92};
 function makeTransient(ctx, kind, seed) {
   const rate = Math.min(28000, ctx.sampleRate || 28000);
   const dur = CUE_LENGTH[kind] || .28;
@@ -94,6 +94,41 @@ function makeTransient(ctx, kind, seed) {
       y+=click(t,.011,.037)*body*.68;
       y+=click(t,.019,.023)*grit*.29;
       y+=ring(t,.058,175,.022)*.19+click(t,.055,.014)*body*.24;
+    } else if (kind==='needle') {
+      // Needle: a thin, high-energy glasslike fictional signal.
+      y+=click(t,0,.011)*crack*.54+ring(t,0,1264,.022)*.35;
+      y+=ring(t,.013,1880,.016)*.17+click(t,.04,.04)*grit*.12;
+    } else if (kind==='enemyBurst') {
+      // Burst: irregular short digital crackle, clearly unlike the player's cues.
+      for(const k of [0,.073,.131]){
+        y+=click(t,k,.019)*(crack*.36+body*.44);
+        y+=ring(t,k,431+k*741,.027)*.18;
+      }
+      y+=click(t,.17,.085)*body*.15;
+    } else if (kind==='flare') {
+      // Flare: slow pressure swell followed by crackling fictional energy decay.
+      const rise=Math.min(1,t/.043), tail=Math.exp(-t/.21);
+      y+=rise*tail*(sub*.55+body*.42);
+      y+=ring(t,.035,78,.18)*.32+ring(t,.057,192,.12)*.22;
+      y+=click(t,.061,.18)*crack*.13+click(t,.25,.12)*grit*.11;
+    } else if (kind==='alarm') {
+      // Three dry diagnostic buzzes, aperiodic grit rather than a tune.
+      for(const k of [0,.19,.37]) {
+        const q=t-k;
+        if(q>=0&&q<.15) y+=(Math.sin(TAU*520*q)+.42*Math.sin(TAU*841*q))*
+          Math.min(1,q/.018)*Math.min(1,(.15-q)/.022)*.27+grit*.055;
+      }
+    } else if (kind==='arrival'||kind==='retreat') {
+      // Synthetic atmospheric pressure and unstable fictional thrumming.
+      const envelope=kind==='arrival'?Math.min(1,t/.47)*Math.exp(-t/.67):
+        Math.min(1,t/.034)*Math.exp(-t/.24);
+      const shift=kind==='arrival'?1:-1;
+      y+=envelope*(.35*sub+.22*body+.18*grit+
+        .27*Math.sin(TAU*(69*t+shift*19*t*t))+.17*Math.sin(TAU*(113*t+shift*31*t*t)));
+    } else if (kind==='drop') {
+      y+=click(t,0,.028)*(body*.8+crack*.36)+ring(t,0,86,.082)*.4;
+      y+=click(t,.044,.026)*grit*.35+ring(t,.062,291,.041)*.17;
+      y+=click(t,.19,.034)*body*.21;
     } else if(kind==='heel'||kind==='grate'||kind==='splash'){
       y+=click(t,0,.040)*(body*.73+sub*.40);
       y+=ring(t,.001,kind==='grate'?150:88,.041)*.37;
@@ -141,6 +176,23 @@ function makeTransient(ctx, kind, seed) {
     a[i]=Math.tanh(y*1.7)*Math.min(1,(dur-t)/.016);
   }
   return buf;
+}
+
+function carrierBed(ctx) {
+  const rate=Math.min(26000,ctx.sampleRate||26000), seconds=2, n=rate*seconds;
+  const b=ctx.createBuffer(1,n,rate),a=b.getChannelData(0);
+  const rand=prng(92173);let filtered=0;
+  for(let i=0;i<n;i++){
+    const t=i/rate;
+    filtered+=.026*(rand()*2-1-filtered);
+    const modulation=.78+.10*Math.sin(TAU*3.5*t)+.08*Math.sin(TAU*5*t);
+    a[i]=modulation*(.24*Math.sin(TAU*72*t)+.14*Math.sin(TAU*107*t)+
+      .09*Math.sin(TAU*171.5*t)+.19*filtered);
+  }
+  // Harmonic components are periodic over the two-second buffer.
+  const seam=(a[0]+a[n-1])*.5;
+  for(let i=0;i<240;i++){const mix=i/240;a[i]=a[i]*mix+seam*(1-mix);a[n-1-i]=a[n-1-i]*mix+seam*(1-mix);}
+  return b;
 }
 
 export class GameAudio {
@@ -227,14 +279,15 @@ export class GameAudio {
     this.transients = Object.fromEntries(Object.keys(CUE_LENGTH).map((k,i) => [k,makeTransient(ctx,k,2837+i*671)]));
     this.low = this.loop('lowpass', 115, .92, .18, .71, -.1);
     this.high = this.loop('bandpass', 650, .62, .05, 1, .1);
+    this.carrier = this.loop('lowpass', 620, .84, 0, 1, .06, carrierBed(ctx));
     this.ambientAt = ctx.currentTime + 2;
     this.creatureAt = ctx.currentTime + 1;
   }
 
-  loop(type, freq, q, volume, rate, pan) {
+  loop(type, freq, q, volume, rate, pan, buffer = this.bedNoise) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
-    src.buffer = this.bedNoise;
+    src.buffer = buffer;
     src.loop = true;
     src.playbackRate.value = rate;
     filter.type = type;
@@ -246,7 +299,7 @@ export class GameAudio {
     const panner = this.panner(pan);
     if (panner) { gain.connect(panner); panner.connect(this.ambience); }
     else gain.connect(this.ambience);
-    src.start(ctx.currentTime, this.random() * 2.7);
+    src.start(ctx.currentTime, this.random() * Math.min(2.7, (buffer.duration || 2) * .90));
     return { src, filter, gain, panner };
   }
 
@@ -256,7 +309,7 @@ export class GameAudio {
       this.handleVisibility = null;
     }
     for (const v of this.voices) this.release(v);
-    for (const b of [this.low, this.high]) {
+    for (const b of [this.low, this.high, this.carrier]) {
       if (!b) continue;
       try { b.src.stop(); } catch {}
       for (const node of [b.src,b.filter,b.gain,b.panner]) if (node) node.disconnect();
@@ -555,10 +608,35 @@ export class GameAudio {
         this.burst(spatial, 670, 285, .105, .16, { q:1.4, ...game });
         this.tone(spatial, 162, 108, .096, .086, { wave:'triangle', ...game });
         break;
+      case 'alarm': {
+        if(!rare(.55))break;
+        // Important gameplay warning even before the carrier comes into view.
+        const cue={gain:Math.max(.48,spatial.gain),pan:spatial.pan||0};
+        this.contact(cue,'alarm',.55,{priority:4});
+        break;
+      }
+      case 'carrier-arrival':
+        this.contact({gain:Math.max(.22,spatial.gain),pan:spatial.pan||0}, 'arrival',.67,priority);
+        break;
+      case 'reinforcement':
+        this.contact(spatial, 'drop',.73,priority);
+        this.contact(spatial,'enemyBurst',.26,{delay:.16,...game});
+        break;
+      case 'carrier-disabled': case 'carrier-retreat': case 'carrier-departure':
+        this.contact(spatial,'retreat',.65,priority);
+        if(name==='carrier-disabled')this.contact(spatial,'collapse',.53,{delay:.11,...game});
+        break;
       case 'charge': {
         if (!rare(.13)) break;
-        const kind=detail && detail.type;
-        if(kind==='drone'){
+        const kind=detail && detail.type, variant=detail && detail.weaponVariant;
+        if(variant==='needle') {
+          this.burst(spatial,1600,2950,.24,.24,{attack:.035,q:3.2,...priority});
+        } else if(variant==='burst') {
+          this.contact(spatial,'rattle',.43,{rate:1.34,...priority});
+        } else if(variant==='flare') {
+          this.burst(spatial,170,265,.54,.39,{attack:.21,colour:true,q:2.2,...priority});
+          this.contact(spatial,'servo',.22,{delay:.18,...game});
+        } else if(kind==='drone'){
           this.contact(spatial,'servo',.49,{rate:1.45,...priority});
           this.burst(spatial,1980,2710,.35,.21,{q:2.7,attack:.065, ...priority});
         } else if(kind==='brute'||kind==='shade'){
@@ -573,7 +651,18 @@ export class GameAudio {
       case 'enemy-alert': case 'enemy-attack': case 'attack': {
         const kind=detail && (detail.type || (detail.entity && detail.entity.type));
         const alert = name === 'enemy-alert';
-        if (!rare(alert ? .20 : .08)) break;
+        if (!rare(alert ? .13 : .045)) break;
+        const variant=detail && detail.weaponVariant;
+        if(!alert && ['needle','burst','flare'].includes(variant)){
+          this.contact(spatial,variant==='burst'?'enemyBurst':variant,
+            variant==='flare'?.78:variant==='burst'?.61:.64,priority);
+          // A separately positioned short material reaction, where provided.
+          if(detail && Number.isFinite(detail.tx) && Number.isFinite(detail.ty)){
+            const target=this.spatial({x:detail.tx,y:detail.ty},state,16);
+            this.contact(target,variant==='flare'?'arc':'dry',.22,{delay:variant==='flare'?.13:.055,...game});
+          }
+          break;
+        }
         if(kind==='shade') {
           this.burst(spatial, 715, 360, alert?.56:.26,.32,{colour:true,q:2.4,attack:.055,...priority});
           if (!alert) this.contact(spatial,'impact',.62,priority);
@@ -651,11 +740,14 @@ export class GameAudio {
     const mutedBed = this.hidden || state.status === 'paused' ? 0 :
       state.status === 'menu' ? .20 : playing ? 1 : .055;
     this.ambience.gain.setTargetAtTime(mutedBed, t, .24);
-    if (!listen || !p) return;
-    let nearest = null, nearestD = 144, machine = null, machineD = 116;
+    if (!listen || !p) {
+      this.carrier.gain.gain.setTargetAtTime(0,t,.18);return;
+    }
+    let nearest = null, nearestD = 144, machine = null, machineD = 116, overhead=null, overheadD=484;
     for (const e of (state.entities || [])) {
       if (!e || e.alive === false || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
       const dx = p.x - e.x, dy = p.y - e.y, d2 = dx * dx + dy * dy;
+      if(e.type==='carrier' && d2<overheadD){overhead=e;overheadD=d2;}
       if (MACHINERY.has(e.type) && d2 < machineD && (e.type !== 'generator' || e.active || e.used)) {
         machine = e; machineD = d2;
       }
@@ -663,6 +755,15 @@ export class GameAudio {
         nearest = e; nearestD = d2;
       }
     }
+    // Keep a single low-cost overhead sound, panned and distance-based.
+    // Flight imagery is fictional; upward movement is only a sonic effect.
+    const fly=overhead?this.spatial(overhead,state,22):{gain:0,pan:0};
+    const departFade=overhead && overhead.flightState==='depart' ? 1-.78*clamp(finite(overhead.flightProgress),0,1) : 1;
+    const overheadGain=overhead?Math.max(fly.gain,.20/(1+Math.sqrt(overheadD)*.17))*departFade:0;
+    this.carrier.gain.gain.setTargetAtTime(overheadGain*.75,t,.20);
+    this.carrier.filter.frequency.setTargetAtTime(240+overheadGain*920,t,.21);
+    this.carrier.src.playbackRate.setTargetAtTime(1+overheadGain*.17,t,.35);
+    if(this.carrier.panner)this.carrier.panner.pan.setTargetAtTime(fly.pan,t,.17);
     const pos = machine ? this.spatial(machine, state) : { gain: 0, pan:0 };
     this.low.filter.frequency.setTargetAtTime(env.rumble + pos.gain * 96, t, .40);
     this.high.filter.frequency.setTargetAtTime(env.air + pos.gain * 302, t, .34);

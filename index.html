@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100b1c">
   <meta name="description" content="NEON VEIL — атмосферный браузерный ASCII-хоррор. Пройдите трамвайное депо, насосную и реактор. Узнайте, что случилось за Завесой.">
-  <title>NEON VEIL v0.5 • Тёмный периметр</title>
-  <link rel="stylesheet" href="./style.css?v=0.5.0">
+  <title>NEON VEIL v0.6 • Режим тревоги</title>
+  <link rel="stylesheet" href="./style.css?v=0.6.0">
 </head>
 <body data-state="menu">
   <main id="shell" aria-label="NEON VEIL">
@@ -26,6 +26,8 @@
         <div id="districtName"></div>
         <div id="objective" aria-live="polite"></div>
         <div id="questDetails"></div>
+        <div id="alarmReadout" aria-label="Воздушная тревога" data-alarm="quiet"><i aria-hidden="true">◇</i><div><strong id="alarmText">Воздушный патруль</strong><small id="alarmCount"></small></div></div>
+        <div id="securityText"></div>
       </section>
       <figure class="radar-panel"><figcaption>СХЕМА СЕКТОРА</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
@@ -60,15 +62,16 @@
 
     <section id="overlay" aria-labelledby="overlayTitle">
       <div class="overlay-frame">
-        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–05 · ТЁМНЫЙ ПЕРИМЕТР</span></div>
+        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–06 · РЕЖИМ ТРЕВОГИ</span></div>
         <div class="overlay-grid">
           <div class="overlay-content">
-            <div class="eyebrow"><span>NV // 05</span> ТЁМНЫЙ ПЕРИМЕТР</div>
+            <div class="eyebrow"><span>NV // 06</span> РЕЖИМ ТРЕВОГИ</div>
             <h1 id="overlayTitle">NEON VEIL</h1>
             <p id="overlayText">За Завесой остался живой сигнал. Пройдите трамвайное депо и насосную, затем вызовите кабину у реактора.</p>
             <div class="overlay-actions">
               <button type="button" id="startButton" class="primary-button">Начать вылазку</button>
               <small id="assetStatus" role="status"></small>
+              <a href="./armory.html" id="armoryLink" class="secondary-button">Осмотр снаряжения</a>
               <button type="button" id="restartButton" class="secondary-button">Начать заново</button>
             </div>
           </div>
@@ -99,7 +102,7 @@
         <ol class="field-guide" aria-label="Краткий инструктаж">
           <li><strong>Сверьтесь с радаром</strong><span>Текущая цель указана слева вверху, схема сектора справа.</span></li>
           <li><strong>Подойдите к объекту</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
-          <li><strong>Снаряжение и атака</strong><span>Ищите оружие и боезапас. 1–3 или Q смена, R перезарядка. Удерживайте Shift для бега.</span></li>
+          <li><strong>Снаряжение и атака</strong><span>Воздушные патрули вызывают подкрепление. Ищите боезапас, следите за тревогой. 1–3/Q смена, R перезарядка.</span></li>
         </ol>
         <section class="session-settings" aria-label="Настройки игры">
           <span class="settings-label">НАСТРОЙКИ</span>
@@ -126,6 +129,6 @@
     </nav>
     <noscript>Для игры включите JavaScript.</noscript>
   </main>
-  <script type="module" src="./main.js?v=0.5.0"></script>
+  <script type="module" src="./main.js?v=0.6.0"></script>
 </body>
 </html>

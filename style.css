@@ -341,3 +341,18 @@ body[data-state=victory] .terminal-art { background:radial-gradient(ellipse at c
 
 #viewmodel{inset:auto 0 0 auto;width:82%;height:48%;image-rendering:auto}
 @media(max-width:650px){#viewmodel{inset:auto 0 0 auto;width:100%;height:43%}}
+
+/* NV–06: alert system reads as part of HUD, not a full-screen flash. */
+#alarmReadout{display:flex;align-items:center;gap:.5rem;margin-top:.55rem;padding-top:.45rem;border-top:1px solid #544561;color:#9baed4;font-size:.67rem;line-height:1.2;}
+#alarmReadout i{color:#c5b0ff;font-style:normal;font-size:1.05rem;line-height:1}
+#alarmReadout strong{font-size:clamp(.6rem,1.15vw,.74rem);letter-spacing:.025em}
+#alarmReadout small{display:block;color:#b7abcf;font-size:.6rem;margin-top:.2rem}
+#alarmReadout small:empty,#securityText:empty{display:none}
+#alarmReadout[data-alarm=hot]{color:#ffe1a0;border-color:#ae7741}
+#alarmReadout[data-alarm=hot] i{color:#ffb861}
+#alarmReadout[data-alarm=clear]{color:#93ecd7}
+#securityText{color:#ffc795;font-size:.65rem;margin-top:.35rem}
+@media(max-width:520px){#alarmReadout{margin-top:.32rem;padding-top:.28rem}#alarmReadout small{font-size:.52rem}#securityText{font-size:.55rem}}
+
+#armoryLink{display:inline-flex;align-items:center;text-decoration:none}
+body:not([data-state=menu]) #armoryLink{display:none}

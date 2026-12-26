@@ -58,7 +58,7 @@ test('watcher windup warns, evasion avoids damage; exposed operator takes damage
 });
 
 test('cannot evacuate early, reserve actually shortens arrival and works only once',()=>{
- const g=play();g.setup(3);for(const e of g.actors)e.alive=false;at(g,'exit');assert.equal(g.interact(),false);at(g,'boost');assert.equal(g.interact(),false);
+ const g=play();g.setup(3);g.carrier.alive=false;for(const e of g.actors)e.alive=false;at(g,'exit');assert.equal(g.interact(),false);at(g,'boost');assert.equal(g.interact(),false);
  at(g,'beacon');assert.ok(g.interact());const old=g.hold;at(g,'boost');assert.ok(g.interact());assert.ok(g.hold<old/2);assert.equal(g.interact(),false);
  advance(g,345);assert.equal(g.cores,2);assert.ok(!g.map.some(r=>r.includes('D')));at(g,'exit');assert.ok(g.interact());assert.equal(g.status,'victory');
 });
@@ -70,8 +70,11 @@ function run(useBoost,step=1/60){
  for(;frame<180/step&&g.status==='playing';frame++){
    const p=g.player,w=g.map[0].length;
    const waiting=g.stage===3&&g.cores===1&&(!useBoost||g.entities.find(e=>e.id==='boost').active);
-   const target=waiting?null:g.waypoint;
-   if(target&&g.nearest()===target){g.interact();continue;}
+   let target=waiting?null:g.waypoint;
+   if(target?.type==='exit'&&g.security){
+     target=g.actors.filter(e=>e.alive&&e.spawnFromCarrier).sort((a,b)=>dist(a,p)-dist(b,p))[0]||null;
+   }
+   if(target&&g.nearest()===target&&!(target.type==='exit'&&g.security)){g.interact();continue;}
    if(g.stage!==previousStage){previousStage=g.stage;key='';}
    let tx=p.x,ty=p.y;
    if(target){
@@ -98,7 +101,7 @@ function run(useBoost,step=1/60){
    assert.ok(!wall(g.map,p.x,p.y));assert.ok(p.energy>=0);
  }
  assert.equal(g.status,'victory','failed at '+g.stage+' '+g.objective+' '+g.player.x+','+g.player.y+' HP '+g.player.hp);
- assert.equal(g.stagesCleared,3);assert.equal(events.filter(n=>n==='door').length,3);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.scattergun.owned);assert.ok(g.loadout.carbine.owned);
+ assert.equal(g.stagesCleared,3);assert.equal(events.filter(n=>n==='door').length,3);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.scattergun.owned);assert.ok(g.loadout.carbine.owned);assert.ok(events.filter(e=>e==='reinforcement').length>=2);
 }
 test('entire campaign survives at 60Hz, no optional power assist',()=>run(false));
 test('entire campaign survives at 30Hz with optional power assist',()=>run(true,1/30));
@@ -147,11 +150,11 @@ test('three weapon types only, unlocks, counted ammo, reload, switch and persist
  const scatter=g.entities.find(e=>e.type==='weapon');Object.assign(g.player,{x:scatter.x,y:scatter.y});g.tick(.01);
  assert.equal(g.weaponId,'scattergun');assert.ok(g.loadout.scattergun.owned);assert.equal(g.ammo,5);
  const supply=g.entities.find(e=>e.type==='ammo'&&e.weaponId==='scattergun');Object.assign(g.player,{x:supply.x,y:supply.y});g.tick(.01);
- assert.equal(g.reserve,28);assert.equal(supply.alive,false);
+ assert.equal(g.reserve,33);assert.equal(supply.alive,false);
  const slot=g.loadout.scattergun;slot.ammo=0;g.pulseCooldown=0;assert.equal(g.pulse(),false);assert.ok(g.reloadTime>0);
- advance(g,15);assert.ok(g.selectWeapon('pistol'));assert.equal(g.reloadTime,0);assert.equal(slot.ammo,0);assert.equal(slot.reserve,28);
+ advance(g,15);assert.ok(g.selectWeapon('pistol'));assert.equal(g.reloadTime,0);assert.equal(slot.ammo,0);assert.equal(slot.reserve,33);
  assert.ok(g.cycleWeapon());assert.equal(g.weaponId,'scattergun');g.pulseCooldown=0;assert.equal(g.pulse(),false);
- advance(g,92);assert.equal(g.ammo,5);assert.equal(g.reserve,23);
+ advance(g,92);assert.equal(g.ammo,5);assert.equal(g.reserve,28);
  slot.ammo=0;slot.reserve=0;assert.equal(g.pulse(),false);assert.ok(events.some(e=>e.name==='dry'));
  assert.ok(events.some(e=>e.name==='reload-complete'));assert.ok(events.some(e=>e.name==='weapon-pickup'));
  g.restart();assert.equal(g.weaponId,'pistol');assert.equal(g.loadout.scattergun.owned,false);assert.equal(g.ammo,10);
@@ -185,4 +188,34 @@ test('encounter ramp has more distinct enemies without spawn traps; heavy enemie
  advance(g,9);assert.equal(b.anim,'charge');const old=b.hp;assert.ok(g.pulse());assert.ok(b.hp<old&&b.alive);assert.ok(b.charge>0);
  // Continuous light pressure does not cancel the marked attack.
  advance(g,16);assert.ok(g.pulse());assert.ok(b.charge>0);advance(g,56);assert.ok(b.attacks>0);
+});
+
+test('carrier spots operator immediately, telegraphs finite arrival, spawns exactly one wave and locks extraction',()=>{
+ const g=play(),events=[];g.onEvent=(event,detail)=>events.push({event,detail});
+ for(const e of g.actors)e.alive=false;
+ const c=g.carrier;
+ Object.assign(g.player,{x:c.x-5,y:c.y,angle:0});
+ g.tick(1/60);
+ assert.equal(c.flightState,'alert');assert.equal(g.alarm.state,'alert');assert.ok(g.security>0);assert.ok(events.some(o=>o.event==='alarm'));
+ advance(g,95);assert.equal(c.flightState,'arrive');assert.ok(c.altitude>0);assert.equal(g.alarm.spawned,0);
+ advance(g,95);assert.equal(g.alarm.waves,1);assert.equal(g.alarm.spawned,2);assert.equal(c.flightState,'drop');
+ const rein=g.actors.filter(e=>e.spawnFromCarrier);
+ assert.equal(rein.length,2);assert.ok(rein.every(e=>e.spawnHeight>0&&e.weaponVariant!==undefined&&!wall(g.map,e.x,e.y)));
+ at(g,'crank');assert.ok(g.interact());at(g,'exit');assert.equal(g.interact(),false);
+ advance(g,150);assert.equal(g.alarm.waves,1);assert.equal(g.alarm.state,'departed');
+ assert.ok(rein.every(e=>e.spawnHeight===0));assert.equal(g.security,2);
+ for(const e of rein)e.alive=false;
+ assert.equal(g.security,0);at(g,'exit');assert.ok(g.interact());assert.equal(g.stage,2);
+});
+test('transport can be disabled before wave; no phantom security requirement',()=>{
+ const g=play(),events=[];g.onEvent=(event,detail)=>events.push({event,detail});
+ for(const e of g.actors)e.alive=false;
+ const c=g.carrier;Object.assign(g.player,{x:c.x-3,y:c.y,angle:0});
+ g.tick(.01);assert.equal(c.flightState,'alert');
+ for(let i=0;i<3;i++){
+   g.player.angle=Math.atan2(c.y-g.player.y,c.x-g.player.x);
+   assert.ok(g.pulse());advance(g,16);
+ }
+ assert.equal(c.flightState,'disabled');assert.equal(g.security,0);assert.equal(c.alive,false);advance(g,240);
+ assert.equal(g.alarm.waves,0);assert.ok(events.some(o=>o.event==='carrier-disabled'));assert.equal(events.some(o=>o.event==='reinforcement'),false);
 });

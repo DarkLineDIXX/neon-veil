@@ -1,8 +1,8 @@
 /* NEON VEIL • phosphor renderer. Geometry -> small RGBA/depth FBO -> glyph screen.
    The atlas is an original hand-pixelled ramp, not a font or a downloaded texture.
    No per-glyph JS work. World sectors and model poses persist in GPU buffers. */
-import {Renderer as SoftwareRenderer} from './render-fallback.js?v=0.5.0';
-import {world,model,palette} from './render-mesh.js?v=0.5.0';
+import {Renderer as SoftwareRenderer} from './render-fallback.js?v=0.6.0';
+import {world,model,palette} from './render-mesh.js?v=0.6.0';
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),Q=['low','medium','high'];
 const VSC=`attribute vec3 aPos,aColor;attribute float aMat;
  uniform vec4 uObj;uniform float uAngle;uniform vec4 uCam;uniform vec4 uView;uniform float uPitch;uniform float uDissolve;
@@ -24,6 +24,9 @@ const FSC=`precision mediump float;varying vec3 vCol,vPos;varying float vMat,vDe
  // Denser mist at ground level, softer city silhouettes above the horizon.
  float floorFog=1.-smoothstep(.0,3.5,vPos.y);
  float fade=1./(1.+vDepth*.038+vDepth*vDepth*(.0038+.0020*floorFog));
+ if(vMat>8.5){
+    gl_FragColor=vec4(mix(uFog,col,fade),vMat<9.5?.28:.12);return;
+ }
  if(vMat>.5&&vMat<1.5){vec2 uv=fract(vPos.xz);float d=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
  float seam=smoothstep(.010,.032,d); col*=mix(.30,1.,seam);
  vec2 grain=floor(vPos.xz*33.);
@@ -90,7 +93,7 @@ const FP=`precision mediump float;varying vec2 vUV;uniform sampler2D uScene,uAtl
  vec2 sub=fract(cell);vec2 maskUV=vec2((idx+(floor(sub.x*6.)+.5)/6.)/16.,(floor(sub.y*8.)+.5)/8.);
  float ink=texture2D(uAtlas,maskUV).r;
  float distanceToCenter=dot((uv-.5)*vec2(.78,1.),(uv-.5)*vec2(.78,1.));
- vec3 paint=mix(base,fine,.73)*(.88+ink*.40)+ink*.037*smoothstep(.038,.42,L);
+ vec3 paint=mix(base,fine,.60)*(.80+ink*.60)+ink*.048*smoothstep(.038,.42,L);
  paint+=.38*paint*(1.-clamp(paint,0.,1.));
  float edge=smoothstep(.035,.20,abs(L-lum(fine)));
  paint+=ink*edge*base*.37;
@@ -186,8 +189,8 @@ export class Renderer{
  for(const b of this.sections){const dx=b.x-p.x,dz=b.z-p.y,front=dx*ca+dz*sa,side=dz*ca-dx*sa;
  if(front< -4.5||front>38||Math.abs(side)>Math.max(0,front)*slope+5.8)continue;this.bind(b);}
  for(const e of st.entities||[]){const opening=e.type==='door'&&e.alive===false&&Number.isFinite(e.openedAt)&&t>=e.openedAt&&t-e.openedAt<.55;const dying=e.anim==='dissolve'&&(e.dissolve||0)<1;if((e.alive===false&&!opening&&!dying)||!e.type)continue;const dx=e.x-p.x,dz=e.y-p.y,dep=dx*ca+dz*sa;
- if(dep<-.85||dep>24||Math.abs(dz*ca-dx*sa)>Math.max(0,dep)*slope+.86)continue;
- const type=e.type,modelId=type==='weapon'?'weapon:'+(e.weaponId||'pulse'):type,foe=['shade','warden','brute','boss','drone'].includes(type),osc=foe||['core','beacon','hazard','cell','generator','weapon','ammo'].includes(type);
+ const carrier=e.type==='carrier';if(dep<(carrier?-1.8:-.85)||dep>30||Math.abs(dz*ca-dx*sa)>Math.max(0,dep)*slope+(carrier?2.1:.86))continue;
+ const type=e.type,modelId=carrier?'carrier:'+(e.flightState||'patrol'):type==='weapon'?'weapon:'+(e.weaponId||'pulse'):e.weaponVariant?type+':'+e.weaponVariant:type,foe=['shade','warden','brute','boss','drone'].includes(type),osc=foe||carrier||['core','beacon','hazard','cell','generator','weapon','ammo'].includes(type);
  let mode=(e.active||e.used||e.open||(type==='exit'&&st.cores>=st.required))?1:0;if(foe&&e.flash>0)mode|=2;else if(foe&&e.charge>0)mode|=4;
  const phase=e.phase||0;let anim='walk',pose=osc?(Math.floor(t*3+phase*2)&7):0;
  if(foe){anim=e.anim||'idle';if(anim==='alert')anim=(e.moving||0)>.07?'walk':'idle';
@@ -199,18 +202,38 @@ export class Renderer{
  // Local model faces -Z: orient information panels to the player, physical actors turn toward them.
  let yaw=foe&&Number.isFinite(e.facing)?e.facing+Math.PI*.5:Math.atan2(-dx,dz);if(type==='door'){const r=st.map[e.y|0],x=e.x|0;yaw=('#12345'.includes(r[x-1]||'!')||'#12345'.includes(r[x+1]||'!'))?0:Math.PI*.5;}
  if(type==='weapon')yaw+=Math.sin(t*.8+phase)*.30;
- const lift=opening?1.65*(1-Math.pow(1-clamp((t-e.openedAt)/.55,0,1),2)):type==='drone'?Math.sin(t*2.6+phase)*.057:0;this.prop(modelId,pose,opening?0:mode,stage,e.x,lift,e.y,yaw,1,anim,dying?clamp(e.dissolve||0,0,.999):0);
+ if(carrier){
+   const state=e.flightState||'patrol',floorTile=st.map[e.y|0]?.[e.x|0],height=Math.max(0,e.altitude||0),
+         face=Number.isFinite(e.facing)?e.facing+Math.PI*.5:yaw;
+   // One cheap projected ground shadow; alarm/drop ring rides on the same mesh.
+   // Restores blend state before further opaque geometry.
+   if(floorTile&&!'#12345D'.includes(floorTile)){
+      gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+      this.prop('carrierGround:'+state,Math.floor(t*6)%8,0,stage,e.x,.0,e.y,face,.68+height*.19,'walk',0);
+      gl.depthMask(true);gl.disable(gl.BLEND);
+   }
+   if(state==='drop'&&height<2.2)this.prop('carrierBeam',Math.floor(t*8)%8,0,stage,e.x,0,e.y,face,Math.max(.42,height*.83),'walk',0);
+   this.prop(modelId,Math.floor(t*7+phase)%12,0,stage,e.x,height,e.y,face,1,'walk',dying?clamp(e.dissolve||0,0,.999):0);
+   continue;
+ }
+ const lift=opening?1.65*(1-Math.pow(1-clamp((t-e.openedAt)/.55,0,1),2)):type==='drone'?Math.sin(t*2.6+phase)*.057+(e.spawnHeight||0):(e.spawnHeight||0);this.prop(modelId,pose,opening?0:mode,stage,e.x,lift,e.y,yaw,1,anim,dying?clamp(e.dissolve||0,0,.999):0);
  if(st.waypoint===e){const my=type==='door'||type==='exit'?1.4:type==='generator'||type==='beacon'?.85:type==='crate'?.53:.81;this.prop('objective',0,0,stage,e.x,my+.033*Math.sin(t*2.8),e.y,yaw);}}
  // A separate transparent viewmodel canvas is shared by both rendering backends.
  // World impacts and expanding energy waves use real occlusion and a small pose atlas.
  for(const ef of (st.effects||[]).slice(-10)){
    const prog=clamp(ef.progress||0,0,1),pose=Math.round(prog*7),type=ef.type;
-   if(type!=='pulse'&&type!=='wave'&&type!=='impact'&&type!=='dissolve')continue;
+   if(type!=='pulse'&&type!=='wave'&&type!=='impact'&&type!=='dissolve'&&type!=='warning')continue;
    if(!Number.isFinite(ef.x)||!Number.isFinite(ef.y))continue;
-   const kind=type==='pulse'?'pulseFX:'+(ef.weaponId||st.weaponId||'pulse'):type==='wave'?'waveFX':type==='dissolve'?'deathFX':'impactFX';
+   if(type==='warning'){this.prop('warningFX',pose,0,stage,ef.x,0,ef.y,0,Math.max(.35,(ef.radius||1)/.81),'walk',0);continue;}
+   const kind=type==='pulse'?'pulseFX:'+(ef.weaponId||st.weaponId||'pulse'):type==='wave'?'waveFX:'+(ef.weaponVariant||'plain'):type==='dissolve'?'deathFX':'impactFX';
    const travel=type==='pulse'||type==='wave';
    const ax=(ef.tx??ef.x)-ef.x,az=(ef.ty??ef.y)-ef.y;
-   const xx=travel?ef.x+ax*(.08+.91*prog):ef.x,zz=travel?ef.y+az*(.08+.91*prog):ef.y;
+   const distance=Math.hypot(ax,az);
+   // Start the world fragment beyond the near-camera overlay. The viewmodel owns the muzzle flash.
+   if(type==='pulse'&&distance<1.3)continue;
+   const begin=type==='pulse'?Math.min(.95,Math.max(.09,1.3/Math.max(.01,distance))):.08;
+   const path=begin+(1.-begin)*prog;
+   const xx=travel?ef.x+ax*path:ef.x,zz=travel?ef.y+az*path:ef.y;
    if(!Number.isFinite(xx)||!Number.isFinite(zz))continue;
    this.prop(kind,pose,0,stage,xx,type==='wave'?.57:type==='pulse'?.64:.60,zz,travel?Math.atan2(ax,-az):Math.atan2(-(xx-p.x),zz-p.y),type==='wave'?Math.max(.6,(ef.radius||1)*.8):1,'walk',prog*.25);
  }

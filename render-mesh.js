@@ -262,7 +262,7 @@ const profiles={
 const smooth=x=>x*x*(3-2*x);
 const mix=(a,b,k)=>a+(b-a)*k;
 const sat=x=>Math.max(0,Math.min(1,x));
-function avatar(g,type,pose,anim,stage,mode){
+function avatar(g,type,pose,anim,stage,mode,variant=''){
  const pr=profiles[type],phase=pose*T/12,progress=sat(pose/5),gait=anim==='walk'||anim==='alert',wind=anim==='charge'?smooth(progress):0,
    strike=anim==='attack'?Math.sin(progress*Math.PI*.94):0,recoil=anim==='hurt'?Math.sin(progress*Math.PI):0,
    recover=anim==='recover'?1-smooth(progress):0,death=anim==='dissolve'?smooth(progress):0;
@@ -304,6 +304,18 @@ function avatar(g,type,pose,anim,stage,mode){
    g.crystal(...palm,r*(brute?1.5:warden?1.05:.61),r*(brute?1.34:1.05),r*(brute?1.3:.72),body,0,.78,4);
    if(shade){for(let n=-1;n<=1;n++)g.bar([palm[0]+n*r*.45,palm[1],palm[2]],[palm[0]+n*r*.75,palm[1]-.095+strike*.08,palm[2]-.086],.013,optic,3,.003);}
    else{g.bar([palm[0]-.032,palm[1],palm[2]-.054],[palm[0]+.032,palm[1],palm[2]-.054],r*.29,optic,3);}
+   // A distinct nonfunctional alien energy prop integrated into the arm silhouette.
+   // Entirely decorative exterior geometry; no assembly or internal mechanisms.
+   if(k===-1 && variant){
+     const accent=variant==='needle'?[.63,1.24,.98]:variant==='burst'?[1.35,.49,.30]:[1.14,.33,1.30];
+     const pp=[palm[0],palm[1]+.05,palm[2]-.08],front=[pp[0],pp[1]+.025,pp[2]-(variant==='needle'?.34:variant==='burst'?.21:.25)];
+     const h=variant==='needle'?.066:variant==='burst'?.108:.093;
+     g.bar([pp[0],pp[1]-.08,pp[2]+.035],pp,h*.69,inner,0,h*.78,5);
+     g.bar(pp,front,h,armor,0,h*.75,6);
+     g.crystal(...front,h*.94,h*.90,h*.70,accent,3,.78,5);
+     if(variant==='burst'){for(const side of [-1,1])g.crystal(front[0]+side*.073,front[1],front[2]+.04,.038,.048,.035,accent,3,.7,4);}
+     if(variant==='flare'){g.ring(front[0],front[1],front[2]-.024,.116,.105,.014,accent,3,phase,8);}
+   }
    if(warden){g.box(sh[0]+k*.038,sh[1]+.036,sh[2]+.018,r*1.28,.24,r*2.4,body);g.box(sh[0]+k*.038,sh[1]+.040,sh[2]-.083,r*.88,.054,.015,optic,3);}
    if(boss||shade){g.bar([sh[0]*.65,sh[1],sh[2]+.07],[sh[0]+k*.08,sh[1]+(boss?.35:.20),sh[2]+.11+wind*.11],r*.70,armor,0,.003);}
    if(boss){g.bar([head[0]+k*.07,head[1]+.073,head[2]],[head[0]+k*.20,head[1]+.255,head[2]+.025],.043,armor,0,.004);
@@ -318,15 +330,65 @@ function avatar(g,type,pose,anim,stage,mode){
 }
 export function model(type,pose=0,mode=0,stage=1,anim='walk'){
  const g=new Mesh(4096), p=palette(stage),step=pose*Math.PI/4, A=sin(step),C=cos(step);
+ const [kind,variant='']=type.split(':');
  const hot=(mode&2)?white:(mode&4)?gold:red;
- if(profiles[type]){
-  avatar(g,type,pose,anim,stage,mode);
- }else if(type==='drone'){
+ if(profiles[kind]){
+  avatar(g,kind,pose,anim,stage,mode,variant);
+ }else if(kind==='carrier'){
+  // Manta-like hovering transport entity. Alien cradle, not an aircraft schematic.
+  const alerted=variant!=='patrol',drop=variant==='drop',depart=variant==='depart',swing=sin(pose*T/12),fold=drop?.26:depart?.18:0;
+  const L=alerted?(pose%4<2?red:gold):p.lamp,outer=[.35,.46,.48],panel=[.59,.69,.71],joint=[.09,.14,.18];
+  const coreY=.31;
+  g.crystal(0,coreY,0,.43,.31,.77,outer,0,.65,6);
+  g.crystal(0,.47,-.21,.32,.16,.42,panel,8,.78,5);
+  g.crystal(0,.35,-.63,.30,.10,.16,joint,0,.78,4);
+  g.box(0,.36,-.72,.39,.063,.065,L,3);
+  g.bar([-.30,.37,-.41],[.30,.37,-.41],.032,p.lamp,3);
+  g.crystal(0,.14,.15,.39,.13,.53,joint,0,.78,6);
+  for(const k of [-1,1]){
+    const root=[k*.33,.31,0],el=[k*.69,.34+fold+(.07*swing*k),.14],tip=[k*(1.02-fold),.41+fold+(.16*swing*k),.57];
+    g.bar(root,el,.205,outer,0,.13,5);
+    g.crystal(...el,.29,.11,.34,panel,0,.78,5);
+    g.bar(el,tip,.12,outer,0,.028,5);
+    // Luminous rib markings and glowing crest at the outer edge.
+    g.bar([root[0],root[1]+.105,root[2]-.035],[el[0],el[1]+.095,el[2]-.025],.023,p.lamp,3);
+    g.bar([el[0],el[1]+.06,el[2]+.03],[tip[0],tip[1],tip[2]-.015],.028,L,3,.009);
+    g.bar([root[0],root[1]-.025,root[2]-.20],[el[0],el[1]-.025,el[2]-.21],.021,L,3,.008);
+    g.crystal(k*.42,.13,.27,.18,.10,.27,drop?L:outer,drop?3:0,.78,5);
+    const doorCenter=[k*(drop?.43:.17),drop?.065:.10,.22];
+    g.box(doorCenter[0],doorCenter[1],doorCenter[2],.30,.075,.47,panel,7);
+    g.box(doorCenter[0],doorCenter[1]-.047,doorCenter[2],.22,.014,.37,L,3);
+    g.bar([k*.2,.47,.32],[k*.39,.66+fold,.59],.042,outer,0,.007);
+  }
+  g.crystal(0,.61,.04,.105,.14,.12,L,3,pose*.24,5);
+  if(drop){
+    // Open glowing transport crèche. An animated ring and descending light shards.
+    g.ring(0,.025,.20,.25,.12,.021,L,3,step,10,.12);
+    for(let j=0;j<5;j++){const a=j*T/5+step*.4;g.crystal(cos(a)*.16,-.11-swing*.05,.18+sin(a)*.16,.022,.13,.022,L,3,a,4);}
+  }
+ }else if(kind==='carrierGround'){
+  const alarm=variant!=='patrol',drop=variant==='drop',c=alarm?gold:p.lamp;
+  // Soft shadow rendered with alpha on the existing ground; two low-poly concentric rings.
+  for(let j=0;j<12;j++){const a=j*T/12,b=(j+1)*T/12;g.face([0,.011,0],[cos(a)*.62,.011,sin(a)*.45],[cos(b)*.62,.011,sin(b)*.45],null,[.025,.034,.045],9);
+   g.face([cos(a)*.62,.011,sin(a)*.45],[cos(b)*.62,.011,sin(b)*.45],[cos(b)*1.22,.011,sin(b)*.90],[cos(a)*1.22,.011,sin(a)*.9],[.05,.07,.08],10);}
+  if(alarm){for(let j=0;j<12;j++){const a=j*T/12+step*.18,b=a+T/24, r=drop?.88:.70;
+     g.bar([cos(a)*r,.028,sin(a)*r],[cos(b)*r,.028,sin(b)*r],drop?.022:.010,c,3);}}
+ }else if(kind==='warningFX'){
+  // Visual warning only, matching the simulation's already-defined burst footprint.
+  const radius=.81;
+  for(let j=0;j<12;j++){const a=j*T/12+step*.17,b=a+T/18;
+    g.bar([cos(a)*radius,.020,sin(a)*radius],[cos(b)*radius,.020,sin(b)*radius],.011+(pose/7)*.013,gold,3,.012);}
+ }else if(kind==='carrierBeam'){
+   for(let j=0;j<6;j++){const a=j*T/6+step*.20;g.bar([cos(a)*.54,.05,sin(a)*.54],[cos(a)*.23,1.1,sin(a)*.23],.010,p.lamp,3,.006);}
+   for(let j=0;j<3;j++){const yy=.12+(j*.32+pose*.09)%1.0,r=.51-.22*yy;for(let k=0;k<6;k++){
+    const a=k*T/6+step*.20,b=a+T/10;g.bar([cos(a)*r,yy,sin(a)*r],[cos(b)*r,yy,sin(b)*r],.010,gold,3,.010);}}
+ }else if(kind==='drone'){
   const progress=sat(pose/5),wind=anim==='charge'?smooth(progress):0,strike=anim==='attack'?Math.sin(progress*Math.PI):0,
        hurt=anim==='hurt'?Math.sin(progress*Math.PI):0,death=anim==='dissolve'?smooth(progress):0;
   const hover=.73+.045*sin(pose*T/12)-death*.57,forward=wind*.09-strike*.14;
   g.crystal(0,hover,forward,.19,.14,.19,steel,0,.78,5);g.crystal(0,hover+.067,forward,.128,.105,.131,[.43,.59,.65],0,.78,4);
   g.box(0,hover+.009,forward-.15,.16,.050,.065,hot,3);
+  if(variant){const c=variant==='needle'?aqua:variant==='burst'?gold:[1.14,.33,1.30];g.crystal(0,hover-.09,forward-.17,.08,.06,.13,c,3,.7,5);g.box(0,hover-.09,forward-.03,.146,.063,.18,steel);}
   for(let j=0;j<4;j++){const a=j*T/4+.78, x=(.26+.09*wind)*cos(a),z=(.26+.09*wind)*sin(a)+forward;
    const dy=.03*hurt*(j%2?1:-1)-death*.11;
    g.bar([x*.25,hover,forward],[x,hover+dy,z],.037,steel);
@@ -374,12 +436,22 @@ export function model(type,pose=0,mode=0,stage=1,anim='walk'){
   for(let j=0;j<3;j++){
    const a=j*T/3+pose*.6;g.bar([cos(a)*.052,sin(a)*.052,.23],[cos(a)*.016,sin(a)*.016,-.52],.009,white,3,.002);
   }
- }else if(type==='waveFX'||type==='impactFX'||type==='deathFX'){
+ }else if(kind==='waveFX'||type==='impactFX'||type==='deathFX'){
   const t=pose/7;
-  if(type==='waveFX'){
+  if(kind==='waveFX'){
    const rad=.075+t*.56;
-   g.ring(0,.0,0,rad,rad,.009+.013*(1-t),gold,3,t*.9,12);
-   g.ring(0,.0,0,rad*.75,rad*.75,.009,aqua,3,-t,10,0,Math.PI*1.67);
+   if(variant==='needle'){
+      g.crystal(0,0,0,.036,.036,.27,[.78,1.21,.88],3,.78,4);
+      g.crystal(0,0,.21,.024,.024,.13,aqua,3,.78,4);
+   }else if(variant==='burst'){
+      for(let k=-1;k<=1;k++)g.crystal(k*(.05+t*.07),0,-Math.abs(k)*.06,.047,.044,.15,gold,3,.78,4);
+   }else if(variant==='flare'){
+      g.crystal(0,0,0,.093,.093,.15,[1.1,.20,1.28],3,step,6);
+      g.ring(0,0,.04,rad*.61,rad*.61,.013,gold,3,step,10);
+   }else{
+      g.ring(0,.0,0,rad,rad,.009+.013*(1-t),gold,3,t*.9,12);
+      g.ring(0,.0,0,rad*.75,rad*.75,.009,aqua,3,-t,10,0,Math.PI*1.67);
+   }
   }else{
    for(let j=0;j<7;j++){const a=j*T/7,jitter=.7+hash(j,stage)*.65,d=(.04+t*.48)*jitter;
     const x=cos(a)*d,y=sin(a)*d*.61,z=sin(a*2.)*d*.88,r=.028*(1-t)+.007;

@@ -2,9 +2,9 @@
 const IDS=['pistol','scattergun','carbine'];
 const FRAMES=8;
 const POSES={
- pistol:{lift:13,roll:-.043,release:.155,build:.028,sway:1.12},
- scattergun:{lift:24,roll:-.056,release:.22,build:.04,sway:.87},
- carbine:{lift:9,roll:-.020,release:.105,build:.022,sway:.95}
+ pistol:{lift:15,roll:-.045,release:.145,build:.020,sway:1.07,tip:[256,35],flash:17},
+ scattergun:{lift:28,roll:-.062,release:.235,build:.029,sway:.87,tip:[283,75],flash:24},
+ carbine:{lift:10,roll:-.025,release:.100,build:.019,sway:.95,tip:[202,44],flash:13}
 };
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const smooth=(current,target,rate,dt)=>target+(current-target)*Math.exp(-rate*dt);
@@ -21,7 +21,7 @@ function loadAtlas(id){
    resolve({image,w,h,frames});
   };
   image.onerror=()=>resolve(null);
-  image.src=new URL('./assets/'+id+'.webp?v=0.5.0',import.meta.url).href;
+  image.src=new URL('./assets/'+id+'-ascii.webp?v=0.6.0',import.meta.url).href;
  });
  return ready;
 }
@@ -30,7 +30,7 @@ export class Viewmodel {
  constructor(canvas){
   this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:true});this.quality='auto';
   this.atlases={};this.loading=true;this.selected=null;this.frame=0;this.hitTime=1;this.switchTime=1;
-  this.stride=0;this.walk=0;this.run=0;this.turn=0;this.previousAngle=null;this.sprintTime=0;this.use=0;this.reload=0;
+  this.stride=0;this.walk=0;this.run=0;this.turn=0;this.previousAngle=null;this.sprintTime=0;this.use=0;this.reload=0;this.pending=null;this.equipDip=0;this.wobble=0;this.prevHp=null;this.hitSerial=0;
   this.ready=Promise.all(IDS.map(async id=>{const atlas=await loadAtlas(id);if(atlas)this.atlases[id]=atlas;return !!atlas;})).then(results=>{
    this.loading=false;return results.every(Boolean);
   });
@@ -43,24 +43,28 @@ export class Viewmodel {
   const w=Math.max(1,r.width*dpr),h=Math.max(1,r.height*dpr),scale=Math.min(1,Math.sqrt(cap/(w*h)));
   this.w=Math.max(1,Math.round(w*scale));this.h=Math.max(1,Math.round(h*scale));
   if(c.width!==this.w)c.width=this.w;if(c.height!==this.h)c.height=this.h;
-  this.ctx.imageSmoothingEnabled=true;this.lastKey=null;
+  this.ctx.imageSmoothingEnabled=true;this.ctx.imageSmoothingQuality='low';this.lastKey=null;
+  const parent=c.parentElement?.getBoundingClientRect?.()||{left:0,top:0,width:r.width,height:r.height};
+  this.aimX=((parent.left||0)+parent.width*.5-(r.left||0))*this.w/Math.max(1,r.width);
+  this.aimY=((parent.top||0)+parent.height*.5-(r.top||0))*this.h/Math.max(1,r.height);
  }
  event(name){
-  if(name==='start'||name==='stage'){this.selected=null;this.switchTime=1;this.hitTime=1;this.previousAngle=null;this.run=0;this.use=0;this.reload=0}
-  if(name==='weapon-switch')this.switchTime=0;
-  if(name==='pulse')this.hitTime=0;
+  if(name==='start'||name==='stage'){this.selected=null;this.switchTime=1;this.hitTime=1;this.previousAngle=null;this.run=0;this.use=0;this.reload=0;this.pending=null;this.equipDip=0;this.wobble=0;this.prevHp=null}
+  if(name==='weapon-switch'){this.switchTime=0;this.equipDip=Math.max(.2,this.equipDip);}
+  if(name==='pulse'){this.hitTime=0;this.hitSerial++;}
   if(['interact','door','terminal','generator','log','loot','beacon'].includes(name))this.use=1;
  }
  draw(game,elapsed=.016){
   const c=this.ctx,player=game.player,w=this.w,h=this.h;
   if(!player||(game.status!=='playing'&&game.status!=='paused')){if(this.lastKey!==null){c.clearRect(0,0,w,h);this.lastKey=null;}return;}
   const dt=clamp(Number(elapsed)||0,0,.10);
-  const id=IDS.includes(game.weaponId)?game.weaponId:'pistol',pose=POSES[id];
-  if(id!==this.selected){
-   const previous=this.selected;
-   this.selected=id;
-   if(previous!==null)this.switchTime=0;
-  }
+  const requested=IDS.includes(game.weaponId)?game.weaponId:'pistol';
+  if(this.selected===null)this.selected=requested;
+  if(requested!==this.selected&&!this.pending){this.pending=requested;this.switchTime=0;}
+  if(this.pending)this.pending=requested;
+  if(game.status==='playing'&&this.pending&&this.switchTime>=.112){this.selected=this.pending;this.pending=null;this.switchTime=.112;}
+  if(this.hitTime<.1&&requested!==this.selected){this.selected=requested;this.pending=null;this.switchTime=.28;}
+  const id=this.selected,pose=POSES[id];
   const rotate=Number.isFinite(player.angle)&&this.previousAngle!==null?Math.atan2(Math.sin(player.angle-this.previousAngle),Math.cos(player.angle-this.previousAngle)):0;
   this.previousAngle=Number.isFinite(player.angle)?player.angle:null;
   if(game.status==='playing'){
@@ -69,26 +73,31 @@ export class Viewmodel {
    this.run=smooth(this.run,player.sprinting?1:0,11,dt);
    this.turn=smooth(this.turn,clamp(rotate/(dt||1),-4,4),13,dt);
    this.use*=Math.exp(-5.8*dt);
+   if(this.prevHp!==null&&Number.isFinite(player.hp)&&player.hp<this.prevHp)this.wobble=Math.min(1.4,this.wobble+.7);
+   this.wobble*=Math.exp(-5*dt);this.prevHp=Number.isFinite(player.hp)?player.hp:null;
+   this.equipDip=smooth(this.equipDip,this.pending?1:0,this.pending?18:10,dt);
   }
-  const tool=player.tool||{},reload=tool.state==='reload',progress=clamp(tool.progress||0,0,1);
+  const tool=player.tool||{},reload=tool.state==='reload'&&!this.pending,progress=clamp(tool.progress||0,0,1);
   const atlas=this.atlases[id];
   this.frame=reload?1+Math.min(FRAMES-2,Math.floor(progress*(FRAMES-1))):0;
   const aspect=atlas?atlas.w/atlas.h:1.6;
-  const height=Math.min(h*.995,w/aspect),width=height*aspect,unit=h/300;
+  const height=Math.min(h*.995,w/aspect),width=height*aspect,unit=height/300;
   const stride=Number.isFinite(player.stride)?player.stride:this.sprintTime;
   const motion=Math.sin(stride)*this.walk, bob=(Math.cos(2*stride)*.65+.35)*this.walk;
   const t=this.hitTime,recoil=t<pose.build?eased(t/pose.build):Math.exp(-(t-pose.build)/pose.release);
-  const equip=1-eased(clamp(this.switchTime/.27,0,1));
+  const equip=this.equipDip;
   const sprint=this.run,swing=sprint*Math.sin(this.sprintTime);
-  const dx=(motion*6*pose.sway+(player.strafe||0)*3-this.turn*1.7+swing*7+sprint*15)*unit;
+  const dx=(motion*6*pose.sway+(player.strafe||0)*3-this.turn*1.7+swing*7+sprint*15+Math.sin(this.sprintTime*2.3)*this.wobble*6)*unit;
   const gesture=reload?Math.sin(Math.PI*progress):0;
   const dy=(bob*3.6+sprint*23+equip*69+this.use*7+gesture*11-recoil*pose.lift)*unit;
-  const angle=swing*.048+sprint*.11+equip*.105+gesture*.035-this.turn*.014+recoil*pose.roll;
-  const drawKey=[id,this.frame,Math.round(dx*2),Math.round(dy*2),Math.round(angle*400),atlas?'art':'fallback'].join('|');
+  const angle=swing*.048+sprint*.11+equip*.105+gesture*.035-this.turn*.014+recoil*pose.roll+this.wobble*Math.sin(this.sprintTime*2.1)*.04;
+  const flash=!reload&&!this.pending&&t<.13?Math.max(0,1-t/.13):0;
+  const drawKey=[id,this.frame,Math.round(dx*2),Math.round(dy*2),Math.round(angle*400),Math.round(flash*48),atlas?'art':'fallback'].join('|');
   if(drawKey===this.lastKey)return;
   this.lastKey=drawKey;c.clearRect(0,0,w,h);
   c.save();
-  c.translate(w-width+dx,h-height+dy);
+  const baseX=w-width+dx,baseY=h-height+dy;
+  c.translate(baseX,baseY);
   c.translate(width*.62,height*.88);c.rotate(angle);c.translate(-width*.62,-height*.88);
   if(atlas){
    c.drawImage(atlas.frames[this.frame],0,0,width,height);
@@ -101,6 +110,31 @@ export class Viewmodel {
    c.fillStyle='#343a45';c.beginPath();
    c.moveTo(245,184);c.lineTo(235,id==='pistol'?151:121);c.lineTo(253,id==='pistol'?142:108);c.lineTo(285,168);c.lineTo(298,218);c.lineTo(270,225);
    c.closePath();c.fill();
+  }
+  c.restore();
+  if(flash>0&&atlas){
+   // Artwork-space anchor follows the exact draw transform. This is a purely cosmetic
+   // light effect; game aim/impact are provided independently by the world renderer.
+   const tx=pose.tip[0]/480*width-width*.62,ty=pose.tip[1]/300*height-height*.88;
+   const cs=Math.cos(angle),sn=Math.sin(angle),x=baseX+width*.62+cs*tx-sn*ty,y=baseY+height*.88+sn*tx+cs*ty;
+   this.drawFlash(c,x,y,flash,pose,unit);
+  }
+ }
+ drawFlash(c,x,y,power,pose,unit){
+  const vx=this.aimX-x,vy=this.aimY-y,l=Math.hypot(vx,vy)||1,ux=vx/l,uy=vy/l;
+  const r=Math.max(3,pose.flash*unit),f=power;
+  c.save();c.globalCompositeOperation='lighter';
+  const beam=Math.min(l,Math.max(r*2,uy<-.01?(y+2)/(-uy):l));
+  c.globalAlpha=f*.52;c.strokeStyle='#ffd49b';c.lineWidth=Math.max(.65,unit*.7);
+  c.beginPath();c.moveTo(x,y);c.lineTo(x+ux*beam,y+uy*beam);c.stroke();
+  c.globalAlpha=f*.21;c.lineWidth=Math.max(2,r*.35);c.strokeStyle='#e28d44';c.stroke();
+  c.globalAlpha=1;
+  const grad=c.createRadialGradient(x,y,0,x,y,r*1.8);
+  grad.addColorStop(0,'rgba(255,250,219,'+(f*.92)+')');grad.addColorStop(.24,'rgba(255,202,111,'+(f*.65)+')');grad.addColorStop(1,'rgba(255,102,46,0)');
+  c.fillStyle=grad;c.fillRect(x-r*1.8,y-r*1.8,r*3.6,r*3.6);
+  c.strokeStyle='#ffdc9c';c.globalAlpha=f*.84;c.lineWidth=Math.max(.7,unit);
+  for(let i=0;i<4;i++){const a=(i*.91+this.hitSerial*.31)%3.1-1.55,co=Math.cos(a),si=Math.sin(a),sx=ux*co-uy*si,sy=uy*co+ux*si;
+   const len=r*(.72+i*.12)*(1.2-f*.25);c.beginPath();c.moveTo(x+sx*r*.17,y+sy*r*.17);c.lineTo(x+sx*len,y+sy*len);c.stroke();
   }
   c.restore();
  }

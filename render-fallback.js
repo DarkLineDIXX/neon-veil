@@ -129,6 +129,7 @@ MODELS.pistol={...MODELS.weapon,tint:8,pose:["   /---\\   ", "  /[ P ]\\  ", "  
 MODELS.scattergun={...MODELS.weapon,tint:11,width:1.26,pose:[" .---O---. ", " |<# S #>| ", " |<===== >| ", "  \\_____/  "]};
 MODELS.carbine={...MODELS.weapon,tint:7,pose:["   /[+]\\   ", "  <[ C ]>  ", "  <[===]>  ", "   \\[_]/   "]};
 MODELS.ammo={scale:.36,width:1.10,lift:.11,tint:6,pose:["  _______  ", " /[ A A ]\\ ", "|[=+ + =]|", " \\_______/ "]};
+MODELS.carrier={scale:1.12,width:2.6,lift:0,tint:10,pose:[' /===\\ ','<=#==#=>',' \\___/ ']};
 for (const model of Object.values(MODELS)) {
   const width = Math.max(...model.pose.map(row=>row.length));
   model.pose = model.pose.map(row => row.padStart(row.length + Math.floor((width-row.length)/2),' ').padEnd(width,' '));
@@ -208,9 +209,57 @@ const ACTORS={
  drone:{w:27,h:15,size:.71,aspect:1.91,tint:7}
 };
 const ACTOR_POSES=new Map(), encode=(role,g)=>role*tileN+lid[g];
+// The patrol carrier is a stylised, invented airborne shuttle silhouette, not
+// a real aircraft or drone diagram. All luminous accents are decorative pixels.
+const carrierArt=[
+ ['          /----\\\\          ',
+  '      ___/======\\\\___      ',
+  '  ___/[--o------o--]\\\\___  ',
+  '<====|%[O======O]%|=====>',
+  '  \\\\[|#============#|]//  ',
+  '     \\\\#===||||===#//     ',
+  '       \\\\__====__//       ',
+  '        :   ::   :        ',
+  '            ..            '],
+ ['          /----\\\\          ',
+  '      ___/======\\\\___      ',
+  '  ___/[--o------o--]\\\\___  ',
+  '<====|%[O======O]%|=====>',
+  '  \\\\[|#====####====#|]//  ',
+  '     \\\\#==[O  O]==#//     ',
+  '       \\\\_||  ||_//       ',
+  '         [|    |]         ',
+  '          *    *          '],
+ ['          /----\\\\          ',
+  '      ___/======\\\\___      ',
+  '  ___/[--o------o--]\\\\___  ',
+  '<====|%[*======*]%|=====>',
+  '  \\\\[|#=== X  X ===#|]//  ',
+  '     \\\\#=::    ::= #//    ',
+  '       \\\\__====__//       ',
+  '         .  :  .          ',
+  '            .             ']
+];
+const carrierFrames=carrierArt.map(lines=>{
+ const w=Math.max(...lines.map(v=>v.length)),h=lines.length,cells=new Int16Array(w*h);cells.fill(-1);
+ for(let y=0;y<h;y++){
+   const line=lines[y].padStart(lines[y].length+Math.floor((w-lines[y].length)/2),' ').padEnd(w,' ');
+   for(let x=0;x<w;x++){
+     const g=line[x];if(g===' ')continue;
+     // Classifies animated decorative lamp, panel, support and glowing exhaust glyphs.
+     const role='Oo*'.includes(g)?3:':.'.includes(g)?2:'=/\\\\<>'.includes(g)?1:0;
+     cells[y*w+x]=encode(role,glyphOf[g]!==undefined?g:'#');
+   }
+ }
+ return {cells,w,h};
+});
+function carrierFrame(e,t){
+ const f=e.flightState||'patrol';
+ return carrierFrames[f==='drop'?1:f==='disabled'?2:0];
+}
 const poseSlots=['idle','walk','charge','attack','recover','hurt','dissolve'];
-function actorPose(type,state,frame,turn){
- const a=ACTORS[type],key=type+state+frame+turn;
+function actorPose(type,state,frame,turn,variant=''){
+ const a=ACTORS[type],key=type+state+frame+turn+variant;
  let b=ACTOR_POSES.get(key);if(b)return b;
  const {w,h}=a,mid=(w-1)*.5,cells=new Int16Array(w*h);cells.fill(-1);
  const cycle=frame/8*TAU,phase=frame/7,walk=state==='walk',charge=state==='charge',attack=state==='attack',recover=state==='recover',hurt=state==='hurt',dying=state==='dissolve';
@@ -250,6 +299,7 @@ function actorPose(type,state,frame,turn){
    }
    oval(cx,y,4.4,3.5,1,frame);
    oval(cx+side*.9,y+.15,2.6,1.6,0);light(cx+side*.9,y+.4,charge?3:2);
+   if(variant){put(cx,y+2.3,4,'+');put(cx-1,y+2.3,4,'=');put(cx+1,y+2.3,4,'=');}
    const jets=dying?0:(attack?3:charge?1:2+(frame&1));
    for(let j=1;j<=jets;j++){put(cx-2,y+3+j,2,j===jets?'.':'~');put(cx+2,y+3+j,2,j===jets?'.':'!');}
  }else{
@@ -305,6 +355,7 @@ function actorPose(type,state,frame,turn){
      if(type==='shade'){
        limb(wx,wy,wx+k*.85,wy+1.5,.48,2);put(wx+k*1.4,wy+1,2,(k===1?'>':'<'));
      } else {oval(wx,wy,r*.90,r*.68,0);put(wx,wy,charge?3:2,'+');}
+     if(variant&&k===1){oval(wx+.7,wy-.55,variant==='burst'?2.0:1.35,variant==='flare'?1.45:1.05,4);put(wx+.6,wy-.55,4,variant==='burst'?'=':variant==='flare'?'O':'+');}
    }
    oval(cx,headY,a.head*(side===0?1:.84),2.65,1,frame);
    if(type==='shade'){
@@ -327,7 +378,7 @@ function actorFrame(e,p,t){
  const progress=clamp(e.animProgress??(state==='hurt'?1-(e.stun||0)/.34:state==='charge'?.5:.25),0,1);
  const frame=state==='walk'?((Math.floor((e.stride??t*13)*8/TAU)%8)+8)%8:state==='idle'?(Math.floor(t*7+(e.phase||0))&7):Math.min(7,Math.floor(progress*8));
  const ang=Math.atan2(p.y-e.y,p.x-e.x)-(e.yaw??e.facing??Math.atan2(p.y-e.y,p.x-e.x)),co=Math.cos(ang),si=Math.sin(ang);
- return actorPose(e.type,state,frame,co<-.57?3:si>.58?1:si<-.58?-1:0);
+ return actorPose(e.type,state,frame,co<-.57?3:si>.58?1:si<-.58?-1:0,e.weaponVariant||'');
 }
 /* Material swatches: shade tables bake the hand-authored 32×24 UV panels once.
    Nearest-neighbour ASCII sampling remains one table read per visible cell. */
@@ -514,20 +565,20 @@ function worldEffects(r,effects,p,c,s,fx,fy,hz,t){
        // A compact advancing packet with trailing glyphs. During the .16 s
        // animation the endpoint is the actually selected surface or actor.
        for(let j=4;j>=0;j--){
-         const f=lead-j*.055;if(f<.055)continue;
+         const f=lead-j*.048;if(f<.48||len*f<2.65)continue;
          const w=.012*(j&1),x=e.x+dx*f-dy/len*w,y=e.y+dy*f+dx/len*w;
          mark(x,y,.62-.043*j,shotPal,Math.max(3,7-j),j===0?'*':j===1?'+':j===2?'-':'.');
        }
        const fringe=.12+progress*.07,cx=e.x+dx*lead,cy=e.y+dy*lead;
-       mark(cx-dy/len*fringe,cy+dx/len*fringe,.62,shotPal,5,'+');
-       mark(cx+dy/len*fringe,cy-dx/len*fringe,.62,shotPal,5,'+');
+       if(lead>.54&&len*lead>2.8){mark(cx-dy/len*fringe,cy+dx/len*fringe,.62,shotPal,5,'+');mark(cx+dy/len*fringe,cy-dx/len*fringe,.62,shotPal,5,'+');}
      }else{
        // An expanding arc centered on the locked point as the ripple arrives.
        // Moving aside leaves the attack's original world-space endpoint intact.
        const cx=e.x+dx*lead,cy=e.y+dy*lead,radius=Math.max(.18,(e.radius||1)*(.20+.68*progress)),ux=dx/len,uy=dy/len;
        for(let j=-3;j<=3;j++){
          const q=j/3,bow=(1-q*q)*.13*radius,span=q*radius;
-         mark(cx+ux*bow-uy*span,cy+uy*bow+ux*span,.53+.08*(1-Math.abs(q)),3,Math.max(4,7-(progress*3|0)),j===0?'O':Math.abs(j)===1?'*':'+');
+         const firePal=e.weaponVariant==='needle'?7:e.weaponVariant==='burst'?8:e.weaponVariant==='flare'?11:3;
+         mark(cx+ux*bow-uy*span,cy+uy*bow+ux*span,.53+.08*(1-Math.abs(q)),firePal,Math.max(4,7-(progress*3|0)),j===0?'O':e.weaponVariant==='needle'?'-':Math.abs(j)===1?'*':'+');
        }
      }
    }else if(e.type==='impact'||e.type==='dissolve'){
@@ -684,36 +735,38 @@ export class Renderer{
    }
    wireGrid(this,(lite?liteLandmarks:landmarks)[stage-1]||[],p,c,s,fx,fy,hz);
    const list=this.sceneList;list.length=0;
-   for(const e of state.entities||[]){if((!e.alive&&!(ACTORS[e.type]&&e.deadAt!=null&&(e.dissolve??1)<1))||!MODELS[e.type])continue;
+   for(const e of state.entities||[]){if((!e.alive&&!(ACTORS[e.type]&&e.deadAt!=null&&(e.dissolve??1)<1)&&!(e.type==='carrier'&&e.flightState==='disabled'&&(e.flightProgress??1)<1))||!MODELS[e.type])continue;
      const rx=e.x-p.x,ry=e.y-p.y,d=rx*c+ry*s,q=-rx*s+ry*c;if(d>.13&&d<22)list.push({e,d,q});}
    list.sort((a,b)=>b.d-a.d);
    for(const {e,d,q} of list){
-     const m=e.type==='weapon'?(MODELS[e.weaponId]||MODELS.weapon):MODELS[e.type],a=ACTORS[e.type],f=a?actorFrame(e,p,t):null,tw=f?f.w:m.bitmap[0].length,th=f?f.h:m.bitmap.length;
+     const m=e.type==='weapon'?(MODELS[e.weaponId]||MODELS.weapon):MODELS[e.type],carrier=e.type==='carrier',a=ACTORS[e.type],f=carrier?carrierFrame(e,t):a?actorFrame(e,p,t):null,tw=f?f.w:m.bitmap[0].length,th=f?f.h:m.bitmap.length;
      const sh=(a?a.size:m.scale)*fy/d,sw=(a?a.aspect*a.size:m.width*m.scale)*fx/d;
      const mid=cols*.5+q/d*fx,x0=mid-sw*.5,bob2=a?(e.type==='drone'?Math.sin(t*4+(e.phase||0))*.09:0):Math.sin(t*3+(e.phase||0))*(e.type==='weapon'||e.type==='ammo'?.047:.017);
      const ground=hz+.5*fy/d;
-     const fade=e.alive?0:clamp(e.dissolve??1,0,1),settle=fade*.22;
-     const y0=ground-(m.lift+bob2-settle)*fy/d-sh;
+     const fade=e.alive?0:clamp(carrier?e.flightProgress??1:e.dissolve??1,0,1),settle=fade*.22;
+     const lift=carrier?clamp(e.altitude??1.5,0,4):m.lift+(e.spawnHeight||0);
+     const y0=ground-(lift+bob2-settle)*fy/d-sh;
      const left=Math.max(0,Math.floor(x0)),right=Math.min(cols,Math.ceil(x0+sw));
      const tint=e.active?6:(a?a.tint:m.tint),target=e===state.waypoint,charge=!!(a&&e.alive&&e.charge>0),attack=a&&e.anim==='attack'&&e.alive;
      const pickup=e.type==='weapon'||e.type==='ammo';
      const progress=clamp(e.animProgress??0,0,1),hi=Math.min(rows,Math.ceil(y0+sh)),lo=Math.max(0,Math.floor(y0));
      const chargeRole=e.type==='shade'?2:3;
-     if(a||pickup){
+     if(a||pickup||carrier){
        // Foot contact and hovering drones share the same world-space ground projection.
-       const sx=Math.max(1,sw*.30),sy=Math.max(.65,sx*.22);
+       const sx=Math.max(1,Math.min(cols*.28,sw*(carrier?.42:.30))),sy=Math.max(.65,sx*.22);
        for(let x=Math.max(0,Math.floor(mid-sx));x<Math.min(cols,Math.ceil(mid+sx));x++){
          if(this.depth[x]+.08<d)continue;
          const rx=(x+.5-mid)/sx;
          for(let y=Math.max(0,Math.floor(ground-sy));y<Math.min(rows,Math.ceil(ground+sy));y++){
            const ry=(y+.5-ground)/sy,dist=rx*rx+ry*ry;
-           if(dist<1)tiles[y*cols+x]=pickup&&dist>.40?idx(tint,5,lid['-']):idx(theme.floor,1,dist<.55?0:lid['.']);
+           if(dist<1)tiles[y*cols+x]=(pickup||carrier&&e.flightState==='drop')&&dist>.40?idx(carrier?4:tint,5,lid['-']):idx(theme.floor,1,dist<.55?0:lid['.']);
          }
        }
      }
-     for(let x=left;x<right;x++){if(this.depth[x]+.08<d)continue;
+     for(let x=left;x<right;x++){if(this.depth[x]+.08<d&&!carrier)continue;
        const xx=clamp((tw*(x+.5-x0)/sw)|0,0,tw-1);
        for(let y=lo;y<hi;y++){
+         if(carrier&&this.depth[x]+.08<d&&y>=this.wallLo[x]&&y<this.wallHi[x])continue;
          const yy=clamp((th*(y+.5-y0)/sh)|0,0,th-1);
          let raw=f?f.cells[yy*tw+xx]:m.bitmap[yy][xx];
          if(raw<0)continue;
@@ -723,11 +776,13 @@ export class Renderer{
            if((seed/255)<fade*.93)continue;
            g=fade>.56?lid['.']:seed<160?lid[':']:lid['*'];role=2;
          }
-         const lit=e.flash>0&&e.alive?7:role===3?7:role===2?6:role===1?5:3;
+         const lit=e.flash>0&&e.alive?7:role===3?7:role===4?6:role===2?6:role===1?5:3;
          let col=role===3?chargeRole:role===2?(e.type==='shade'?2:e.type==='boss'?4:e.type==='warden'?3:1):tint;
          // Close silhouettes carry material contrast; distant ones stay bright enough to read.
          const level=f?clamp(lit-(d>9&&role<2?1:0)+(e.flash>0&&e.alive?1:0),1,7):(e.flash>0?7:g===lid['O']||g===lid['@']?7:g===lid['#']?4:6);
          if(f&&a&&role===2&&e.type==='brute')col=4;
+         if(role===4)col=e.weaponVariant==='needle'?7:e.weaponVariant==='burst'?8:11;
+         if(carrier&&role===3)col=e.flightState==='drop'?4:e.flightState==='disabled'?3:(Math.floor(t*4)&1)?7:3;
          const tile=idx(col,level,g);tiles[y*cols+x]=lite?tile:d>13?fog[1][tile]:d>6.5?fog[0][tile]:tile;
        }
      }
@@ -735,6 +790,14 @@ export class Renderer{
      if(pickup&&xc>1&&xc<cols-1&&yc>=0&&yc<rows&&this.depth[xc]+.1>=d){tiles[yc*cols+xc]=idx(tint,6,lid[e.type==='ammo'?'A':e.weaponId==='pistol'?'P':e.weaponId==='scattergun'?'S':'C']);}
      if(target&&xc>1&&xc<cols-2&&yc>1&&yc<rows&&this.depth[xc]+.35>=d){
        tiles[yc*cols+xc]=idx(4,7,lid['!']);tiles[yc*cols+xc-1]=idx(4,6,lid['[']);tiles[yc*cols+xc+1]=idx(4,6,lid[']']);
+     }
+     if(carrier&&['alert','arrive','drop','depart'].includes(e.flightState)){
+       const drop=e.flightState==='drop',count=drop?6:3,span=Math.max(2,sw*.22);
+       for(let j=0;j<count;j++){
+         const f=((t*.7+j/count)%1),xx=Math.floor(mid+(j%2?-1:1)*span*(1-f*.38)),yy=Math.floor(y0+sh+f*Math.max(1,ground-y0-sh));
+         if(xx>=0&&xx<cols&&yy>=0&&yy<rows&&(this.depth[xx]+.08>=d||yy<this.wallLo[xx]||yy>=this.wallHi[xx]))tiles[yy*cols+xx]=idx(drop?4:7,5+(j%2),lid[drop?'*':'.']);
+       }
+       const ay=Math.floor(y0-1);if(xc>0&&xc<cols-1&&ay>=0&&ay<rows&&(this.depth[xc]+.08>=d||ay<this.wallLo[xc]))tiles[ay*cols+xc]=idx(4,7,lid['!']);
      }
      if(a&&(charge||attack||fade>0)){
        // Sparse halos animate windup and aftermath without an extra canvas, shaders, or

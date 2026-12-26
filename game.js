@@ -27,34 +27,39 @@ export const LEVELS=[
     [17,1,1,13,'1'],[20,2,2,3,'3'],[20,11,2,2,'3']
   ],[obj('terminal',13,7,'Пульт грузовых ворот','crank'),obj('door',17,7,'Грузовые ворота'),obj('exit',21,7,'Лифт в насосную'),
     obj('log',4,5,'Билет диспетчера'),obj('crate',8,6,'Ящик с резервом'),obj('med',14,11,'Аптечка'),arm('pistol',6,7),ammo('pistol',11,7,40),obj('med',19,9,'Аптечка'),
-    obj('shade',15,3),obj('shade',12,12),obj('drone',16,5),obj('warden',19,4),obj('drone',20,8)]),
+    obj('shade',15,3),obj('shade',12,12),obj('drone',16,5),obj('warden',19,4),obj('drone',20,8),obj('carrier',13,8,'Небесный дозор')]),
   district('Насосная № 6','Рабочий дрон за переборкой. Достаньте плавкий ключ из аварийного шкафа.',22,17,[2,3],[
     [2,6,17,3,'~'],[8,6,2,3,'='],[15,6,2,3,'='],[1,10,20,1,'2'],[5,2,2,3,'2'],[11,2,2,2,'2'],
     [3,12,2,2,'4'],[11,12,2,3,'2'],[16,12,1,2,'2']
   ],[obj('crate',8,3,'Аварийный шкаф','fuse'),obj('generator',17,5,'Насос аварийной откачки','pump'),
     obj('door',9,10,'Переборка'),obj('loot',8,13,'Ремонтный дрон ИВА','rescue'),obj('exit',18,14,'Технический подъёмник'),
-    obj('log',2,5,'Вахтенный журнал'),arm('scattergun',4,3),ammo('scattergun',10,5,18),ammo('pistol',17,4,20),ammo('scattergun',14,14,12),
+    obj('log',2,5,'Вахтенный журнал'),arm('scattergun',4,3),ammo('scattergun',10,5,23),ammo('pistol',17,4,20),ammo('scattergun',14,14,12),
     obj('warden',14,7),obj('shade',14,4),obj('drone',18,9),obj('shade',5,14),obj('brute',17,13),obj('drone',18,15),
-    ammo('scattergun',9,8,12),obj('med',10,12,'Аптечка'),obj('med',17,14,'Аптечка')]),
+    ammo('scattergun',9,8,12),obj('med',10,12,'Аптечка'),obj('med',17,14,'Аптечка'),obj('carrier',15,5,'Небесный дозор')]),
   district('Реактор рассвета','Крыша открыта ветру. Установите спасённого дрона на маяк, чтобы вызвать кабину.',25,19,[3,9],[
     [2,8,21,3,'='],[1,3,23,1,'~'],[1,15,23,1,'~'],[5,3,2,1,'='],[18,15,2,1,'='],
     [7,5,3,2,'5'],[15,5,3,2,'5'],[7,12,3,2,'5'],[15,12,3,2,'5'],[12,7,1,1,'5'],[12,11,1,1,'5'],
     [21,1,1,17,'3']
   ],[obj('beacon',12,9,'Крыша: аварийный маяк','beacon'),obj('switch',17,9,'Резервная линия','boost'),obj('door',21,9,'Люк кабины'),
     obj('exit',23,9,'Эвакуационная кабина'),obj('log',5,6,'Последняя смена'),obj('med',18,11,'Аптечка'),
-    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),arm('carbine',5,9),ammo('carbine',11,9,70),ammo('carbine',18,9,40),ammo('scattergun',10,10,10),
+    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),arm('carbine',5,9),ammo('carbine',11,9,85),ammo('carbine',18,9,40),ammo('scattergun',10,10,10),
     obj('med',10,6,'Аптечка'),obj('med',20,10,'Аптечка'),
-    obj('boss',18,5),obj('drone',15,14),obj('warden',12,5),obj('brute',16,10),obj('shade',11,13),obj('drone',20,6),obj('shade',20,13),obj('warden',23,12)])
+    obj('boss',18,5),obj('drone',15,14),obj('warden',12,5),obj('brute',16,10),obj('shade',11,13),obj('drone',20,6),obj('shade',20,13),obj('warden',23,12),obj('carrier',13,9,'Небесный дозор')])
 ];
-const enemies={shade:[45,2.25,1.05,.38,18,1.2],warden:[92,1.24,5.1,.78,20,1.85],drone:[42,2.05,4.5,.55,14,1.55],brute:[125,1.5,1.6,.85,32,2.1],boss:[185,1.5,5.3,1.1,30,1.9]};
-const actionNames={terminal:'Повернуть привод ворот',generator:'Отремонтировать насос',exit:'Войти в кабину',log:'Прочесть запись',crate:'Открыть ящик',loot:'Забрать дрона',beacon:'Вызвать кабину',switch:'Подключить резерв'};
-export function loadLevel(index){
-  const l=LEVELS[index], entities=l.items.map((o,i)=>{
-    const h=enemies[o.type]?.[0]||1;
+const enemies={shade:[45,2.25,1.05,.38,18,1.2],warden:[92,1.24,5.1,.78,20,1.85],drone:[42,2.05,4.5,.55,14,1.55],brute:[125,1.5,3.4,.85,32,2.1],boss:[185,1.5,5.3,1.1,30,1.9]};
+// Static arcade encounter markers. No dynamic routing or real-world targeting systems.
+const landingPads=[[[13,9,'shade'],[15,7,'drone']],[[12,5,'warden'],[18,5,'drone'],[18,4,'shade']],[[15,8,'drone'],[16,9,'brute'],[18,10,'warden']]];
+const guardVariant={warden:'needle',drone:'burst',boss:'flare',brute:'flare'};
+function entityState(o,i) {
+    const h=o.type==='carrier'?95:enemies[o.type]?.[0]||1;
     return {...o,alive:true,active:false,hp:h,maxHp:h,cooldown:1+(i%4)*.23,phase:i*1.37,alert:0,charge:0,stun:0,flash:0,anim:'idle',sense:0,
       homeX:o.x,homeY:o.y,yaw:0,facing:0,travel:0,stride:0,moving:0,animTime:0,animAt:0,animProgress:0,dissolve:0,deadAt:null,
-      recovery:0,attackTime:0,attacks:0,staggerLock:0,hitDX:0,hitDY:0};
-  });
+      recovery:0,attackTime:0,attacks:0,staggerLock:0,hitDX:0,hitDY:0,weaponVariant:guardVariant[o.type]||null,
+      flightState:o.type==='carrier'?'patrol':null,flightAt:0,flightProgress:0,altitude:o.type==='carrier'?1.8:0,spawnHeight:0};
+}
+const actionNames={terminal:'Повернуть привод ворот',generator:'Отремонтировать насос',exit:'Войти в кабину',log:'Прочесть запись',crate:'Открыть ящик',loot:'Забрать дрона',beacon:'Вызвать кабину',switch:'Подключить резерв'};
+export function loadLevel(index){
+  const l=LEVELS[index],entities=l.items.map(entityState);
   return {map:l.layout.slice(),entities,spawn:{...l.spawn},name:l.name,briefing:l.briefing};
 }
 export function wall(map, x, y) {
@@ -118,7 +123,7 @@ export class Game {
     this.stage = stage; this.stageName = name;
     this.map = map; this.entities = entities;
     this.player = {
-      ...spawn, pitch:0, angle:0, hp:carry ? Math.min(100,carry.hp+24) : 100,
+      ...spawn, pitch:0, angle:0, hp:carry ? Math.min(100,carry.hp+32) : 100,
       energy:100,flash:0,hit:0,moving:0,dashing:0,sprinting:false,sprintBlocked:false,turn:0,strafe:0,stride:0,
       tool:{state:'idle',t:0,progress:1,kick:0,charge:1,heat:0,ready:true,contact:0},
     };
@@ -129,8 +134,9 @@ export class Game {
     this.mapRevision=(this.mapRevision||0)+1;
     this.hold=0; this.footDistance=0; this.hasFuse=false; this.rescued=stage>2;
     this.actors=entities.filter(e=>this.isHostile(e));
+    this.carrier=entities.find(e=>e.type==='carrier');this.alarm={state:'patrol',remaining:0,waves:0,spawned:0,sector:stage};
     this.interactives=entities.filter(e=>actionNames[e.type]);
-    this.viewRevision=0; this.effects=[];
+    this.viewRevision=0; this.effects=[];this.enemyZones=[];
     this.stageTime=0;this.pulseCooldown=0;
     this.flowKey = -1; this.flow = null;
     this.near = null; this.prompt = '';
@@ -186,12 +192,76 @@ export class Game {
     this.waypoint=find(cue[this.cores][0]);this.objective=cue[this.cores][1];
   }
   get questDetails(){
-    const q=this.waypoint,p=this.player;
+    const p=this.player,active=this.waypoint?.type==='exit'&&this.security>0;
+    const q=active?(this.actors.filter(e=>e.alive&&e.spawnFromCarrier).sort((a,b)=>distance(a,p)-distance(b,p))[0]||this.carrier||this.waypoint):this.waypoint;
     if(!q || !p)return this.stageName;
     const turn=wrap(Math.atan2(q.y-p.y,q.x-p.x)-p.angle);
     const arrow=Math.abs(turn)<.60?'↑':Math.abs(turn)>2.55?'↓':turn>0?'→':'←';
     const eta=this.hold>0?' · кабина: '+Math.ceil(this.hold)+' с':'';
-    return arrow+' '+q.label+' · '+Math.ceil(distance(q,p))+' м'+eta;
+    return arrow+' '+q.label+' · '+Math.ceil(distance(q,p))+' м'+eta+(this.security?' · '+this.securityText:'');
+  }
+  get security(){
+    const pending=['alert','arrive','drop'].includes(this.alarm.state);
+    return this.actors.filter(e=>e.alive&&e.spawnFromCarrier).length+(pending?1:0);
+  }
+  get securityText(){
+    if(['alert','arrive','drop'].includes(this.alarm.state))return 'Тревога! Противник прибывает: '+Math.ceil(this.alarm.remaining)+' с';
+    return 'Десант: '+this.security;
+  }
+  carrierState(e,state){
+    e.flightState=state;e.flightAt=this.time;e.flightProgress=0;
+    this.alarm.state=state;
+  }
+  updateCarrier(e,dt){
+    const p=this.player,detail={x:e.x,y:e.y,type:'carrier'};
+    let elapsed=this.time-e.flightAt;
+    if(e.flightState==='patrol'){
+      // Deliberately authored, predictable on-screen patrol loop.
+      const tx=e.homeX+Math.sin(this.stageTime*.7)*1.15,ty=e.homeY+Math.sin(this.stageTime*.46)*.24;
+      const dx=tx-e.x,dy=ty-e.y;this.enemyMove(e,dx*Math.min(1,dt*3),dy*Math.min(1,dt*3),dt);
+      e.altitude=1.8+Math.sin(this.stageTime*2)*.12;
+      if(distance(p,e)<6.5&&visible(this.map,p.x,p.y,e.x,e.y)){
+        this.carrierState(e,'alert');e.active=true;e.charge=3;this.alarm.remaining=3;
+        this.notify('НЕБЕСНЫЙ ДОЗОР: десант через 3 секунды! Остановите транспорт или отбейте волну.',3);
+        this.emit('alarm',{...detail,remaining:3});
+      }
+      return;
+    }
+    if(e.flightState==='alert'){
+      e.flightProgress=cap(elapsed/1.45,0,1);e.charge=Math.max(0,3-elapsed);
+      this.alarm.remaining=e.charge;e.altitude=1.8+.4*e.flightProgress;
+      if(elapsed>=1.45){this.carrierState(e,'arrive');this.emit('carrier-arrival',detail);}return;
+    }
+    if(e.flightState==='arrive'){
+      e.flightProgress=cap(elapsed/1.55,0,1);e.charge=Math.max(0,1.55-elapsed);this.alarm.remaining=e.charge;
+      e.altitude=2.2-1.65*e.flightProgress;
+      if(elapsed>=1.55){
+        this.carrierState(e,'drop');e.charge=0;
+        this.alarm.waves++;this.alarm.remaining=.85;
+        for(const [x,y,type] of landingPads[this.stage-1]){
+          const actor=entityState(obj(type,x,y,'Десант'),this.entities.length);
+          actor.spawnFromCarrier=true;actor.spawnAt=actor.spawnedAt=this.time;actor.spawnHeight=1.5;
+          actor.cooldown=1.2;actor.alert=4;actor.anim='idle';
+          this.entities.push(actor);this.actors.push(actor);this.alarm.spawned++;
+        }
+        this.notify('Десант на площадке! Уничтожьте прибывших противников.',3);
+        this.emit('reinforcement',{...detail,count:this.alarm.spawned});
+      }return;
+    }
+    if(e.flightState==='drop'){
+      e.flightProgress=cap(elapsed/.85,0,1);this.alarm.remaining=Math.max(0,.85-elapsed);
+      if(elapsed>=.85){this.carrierState(e,'depart');this.emit('carrier-departure',detail);}return;
+    }
+    if(e.flightState==='depart'){
+      e.flightProgress=cap(elapsed/1.35,0,1);e.altitude=.55+3.1*e.flightProgress;
+      if(e.flightProgress>=1){e.alive=false;this.alarm.state='departed';this.alarm.remaining=0;}return;
+    }
+  }
+  disableCarrier(e){
+    this.carrierState(e,'disabled');this.alarm.remaining=0;e.alive=false;e.charge=0;e.deadAt=this.time;e.dissolve=0;
+    this.animateEnemy(e,'dissolve',.85);this.effect('dissolve',{x:e.x,y:e.y,kind:'carrier'},.85);
+    this.score+=250;this.emit('carrier-disabled',{x:e.x,y:e.y,type:'carrier'});
+    this.notify(this.security?'Транспорт нейтрализован. Остался десант.':'Транспорт нейтрализован. Подкрепление отменено.',2.6);
   }
   nearest() {
     let best=null,low=Infinity;
@@ -204,7 +274,7 @@ export class Game {
   }
   updatePrompt(){
     const e=this.nearest();this.near=e?.type||null;
-    this.prompt=e?(e.id==='fuse'?'Взять плавкий ключ':e.type==='exit'?(this.stage===3?'Войти в эвакуационную кабину':'Войти в подъёмник'):actionNames[e.type]):'';
+    this.prompt=e?(e.id==='fuse'?'Взять плавкий ключ':e.type==='exit'?(this.security?'Сначала устраните десант':this.stage===3?'Войти в эвакуационную кабину':'Войти в подъёмник'):actionNames[e.type]):'';
   }
   openGate(){
     const e=this.entities.find(o=>o.type==='door');
@@ -265,6 +335,7 @@ export class Game {
     }
     if(e.type==='exit'){
       if(this.cores<this.required){this.notify('Кабина заблокирована. '+this.objective);this.emit('blocked',d);return false;}
+      if(this.security){this.notify('Выход заблокирован: '+this.securityText+'.',2.8);this.emit('blocked',d);return false;}
       this.stagesCleared++;this.score+=400;
       if(this.stage===LEVELS.length){this.status='victory';this.prompt='';this.waypoint=null;this.objective='Эвакуация завершена';
         this.notify('ИВА включает свет. Где-то внизу снова идёт первый трамвай.',60);this.emit('victory',d);}
@@ -324,7 +395,7 @@ export class Game {
     this.toolState('pulse');p.tool.kick=w.id==='scattergun'?1:w.id==='carbine'?.72:1;p.tool.heat=Math.min(1,p.tool.heat+.27);p.tool.ready=false;p.tool.charge=0;
     const shots = [];
     for (const e of this.entities) {
-      if (!e.alive || (!this.isHostile(e) && e.type!=='crate')) continue;
+      if (!e.alive || (!this.isHostile(e)&&e.type!=='crate'&&e.type!=='carrier')) continue;
       const d = distance(p,e), a = wrap(Math.atan2(e.y-p.y,e.x-p.x)-p.angle);
       if (d < w.range && Math.abs(a) < w.spread + Math.atan2(.27,d) &&
           visible(this.map,p.x,p.y,e.x,e.y)) shots.push({e,d,a});
@@ -333,6 +404,10 @@ export class Game {
     shots.sort((a,b) => a.d-b.d);
     for (const [i,{e,d}] of shots.slice(0,w.targets).entries()) {
       if(e.type==='crate'){this.openCrate(e);break;}
+      if(e.type==='carrier'){
+        e.hp-=w.damage;e.flash=.2;this.effect('impact',{x:e.x,y:e.y,kind:'carrier'},.24);
+        if(e.hp<=0)this.disableCarrier(e);continue;
+      }
       const strength=w.id==='scattergun'?w.damage*(i?.55:d<3.6?1:.69):w.damage;
       e.hp-=strength;
       const heavy=e.type==='brute'||e.type==='boss',
@@ -442,6 +517,15 @@ export class Game {
       this.hold=Math.max(0,this.hold-dt);
       if(!this.hold){const b=this.entities.find(o=>o.type==='beacon');this.openGate();this.completeBeat(b,'Кабина у восточного люка. ИВА ждёт вас внутри.');}
     }
+    for(let i=this.enemyZones.length-1;i>=0;i--){
+      const z=this.enemyZones[i];z.remaining-=dt;
+      if(z.remaining>0)continue;
+      this.enemyZones.splice(i,1);
+      this.effect('wave',{x:z.x,y:z.y,tx:z.tx,ty:z.ty,kind:z.kind,radius:z.radius,weaponVariant:z.weaponVariant},.3);
+      this.emit('enemy-attack',{x:z.x,y:z.y,type:z.kind,tx:z.tx,ty:z.ty,radius:z.radius,weaponVariant:z.weaponVariant,burstIndex:2});
+      if(visible(this.map,z.x,z.y,p.x,p.y)&&Math.hypot(p.x-z.tx,p.y-z.ty)<z.radius)this.hurt(z.damage);
+      if(this.status!=='playing')return;
+    }
     const flowKey = Math.floor(p.y)*this.map[0].length + Math.floor(p.x);
     if (this.flowKey !== flowKey) { this.flowKey = flowKey; this.flow = flowField(this.map,p.x,p.y); }
     for (const e of this.entities) {
@@ -449,7 +533,13 @@ export class Game {
         if(e.deadAt!==null&&e.anim==='dissolve'){e.animTime=this.time-e.deadAt;e.dissolve=cap(e.animTime/.85,0,1);e.animProgress=e.dissolve;}
         continue;
       }
-      if (this.isHostile(e)) {
+      if(e.type==='carrier'){
+        this.updateCarrier(e,dt);
+      }else if (this.isHostile(e)) {
+        if(e.spawnHeight>0){
+          e.spawnHeight=Math.max(0,1.5*(1-(this.time-e.spawnAt)/.7));
+          if(e.spawnHeight>0)continue;
+        }
         this.updateHostile(e,dt);
         if (this.status !== 'playing') break;
       } else if((e.type==='weapon'||e.type==='ammo') && distance(p,e)<.9){this.collectGear(e);
@@ -490,16 +580,20 @@ export class Game {
     if(e.sense<=0){e.sees=range<7.9&&visible(this.map,e.x,e.y,p.x,p.y);e.sense=.12+(e.phase%1)*.04;}
     const seen=e.sees,old=e.alert;
     e.alert=seen?4.3:Math.max(0,e.alert-dt);
-    const d={x:e.x,y:e.y,type:e.type};
+    const d={x:e.x,y:e.y,type:e.type,weaponVariant:e.weaponVariant};
     if(!old&&e.alert)this.emit('enemy-alert',d);
     if(e.charge>0){
       this.animateEnemy(e,'charge',profile[3]);e.charge=Math.max(0,e.charge-dt);e.animProgress=1-e.charge/profile[3];e.moving*=1-dt*8;
       if(!e.charge){
-        const melee=e.type==='brute'||e.type==='shade';
-        const radius=e.type==='boss'?1.22:e.type==='drone'?.68:e.type==='brute'?1.1:e.type==='shade'?.64:.85;
+        const melee=e.type==='shade';
+        const radius=e.weaponVariant==='flare'?1.32:e.weaponVariant==='burst'?.95:e.weaponVariant==='needle'?.72:.64;
         this.animateEnemy(e,'attack',.2);e.attackTime=.2;e.cooldown=profile[5];e.attacks++;
-        this.effect('wave',{x:e.x,y:e.y,tx:e.aimX,ty:e.aimY,kind:e.type,radius},.36);
+        this.effect('wave',{x:e.x,y:e.y,tx:e.aimX,ty:e.aimY,kind:e.type,radius,weaponVariant:e.weaponVariant},.36);
         this.emit('enemy-attack',{...d,tx:e.aimX,ty:e.aimY,radius});
+        if(e.weaponVariant==='burst'&&this.enemyZones.length<12){
+          this.enemyZones.push({x:e.x,y:e.y,tx:e.aimX,ty:e.aimY,remaining:.34,radius:radius*.83,kind:e.type,weaponVariant:e.weaponVariant,damage:9});
+          this.effect('warning',{x:e.aimX,y:e.aimY,tx:e.aimX,ty:e.aimY,radius:radius*.83,kind:e.type,weaponVariant:e.weaponVariant},.34);
+        }
         // Every attack marks the intended zone before it resolves. The close-range
         // entities surge a little toward the *locked* point; wall sliding prevents clipping.
         if(melee){
