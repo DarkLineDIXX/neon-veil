@@ -56,10 +56,10 @@ function makeNoise(ctx, seconds, colour, seed) {
 
 // One-shot recordings synthesized in memory: detuned damped resonators,
 // mechanical impulses and broadband discharge. No external samples or music.
+const CUE_LENGTH = {discharge:.48, collapse:.69, servo:.32, heavy:.47, impact:.28, arc:.28, pistol:.29, scattergun:.61, carbine:.32, equip:.30, dry:.14};
 function makeTransient(ctx, kind, seed) {
   const rate = Math.min(28000, ctx.sampleRate || 28000);
-  const dur = kind === 'discharge' ? .48 : kind === 'collapse' ? .69 :
-    kind === 'servo' ? .32 : kind === 'heavy' ? .47 : .28;
+  const dur = CUE_LENGTH[kind] || .28;
   const buf = ctx.createBuffer(1, Math.ceil(rate*dur), rate);
   const a = buf.getChannelData(0), rand = prng(seed);
   let lp=0, low=0, prev=0;
@@ -80,6 +80,29 @@ function makeTransient(ctx, kind, seed) {
       y += click(t,.017,.11)*crack*(.14 + .085*Math.sin(TAU*51*t));
       y += ring(t,.0,339,.041)*.074+ring(t,.008,527,.028)*.05;
       y += (click(t,.053,.12)*body*.13+click(t,.13,.08)*grit*.07);
+    } else if (kind==='pistol') {
+      // Compact arcade report: sharp transient, brief tight mid-bass and slap.
+      y+=click(t,0,.008)*(crack*.98+body*.47);
+      y+=click(t,.003,.039)*(body*.40+sub*.25)+ring(t,0,151,.032)*.22;
+      y+=ring(t,.01,393,.019)*.13+click(t,.068,.038)*(body*.22+grit*.13);
+    } else if (kind==='scattergun') {
+      // Wide, rough low-frequency burst and a heavier distant environmental tail.
+      y+=click(t,0,.021)*(crack*.60+body*.68);
+      y+=click(t,.003,.125)*sub*.70+ring(t,0,58,.096)*.4;
+      y+=click(t,.011,.075)*grit*.27+ring(t,.007,119,.051)*.15;
+      y+=click(t,.066,.071)*(body*.21+grit*.13);
+      y+=click(t,.16,.093)*body*.18+ring(t,.17,102,.066)*.07;
+    } else if (kind==='carbine') {
+      // Staccato, darker electronic arcade crack; shorter tail for repeat cues.
+      y+=click(t,0,.005)*(crack*.93+body*.40);
+      y+=click(t,.002,.059)*(body*.55+sub*.39)+ring(t,.001,96,.044)*.31;
+      y+=click(t,.022,.023)*grit*.18+ring(t,.010,226,.026)*.12;
+      y+=click(t,.088,.037)*body*.20;
+    } else if (kind==='equip' || kind==='dry') {
+      // Abstract UI contact: haptic-feeling ticks and a resonant hard casing.
+      y+=click(t,0,.007)*crack*.34+ring(t,0,219,.030)*.12;
+      if (kind==='equip') y+=click(t,.078,.011)*body*.39+
+        ring(t,.085,141,.04)*.16+click(t,.162,.014)*grit*.23;
     } else if (kind==='servo') {
       // Stepper mechanism, clack and rough motor clutch instead of a pitched chirp.
       const motor=.5+.5*Math.sin(TAU*31*t+1.1*Math.sin(TAU*7*t));
@@ -193,7 +216,7 @@ export class GameAudio {
     } else this.master.connect(ctx.destination);
     this.noise = makeNoise(ctx, 1.2, false, 59271);
     this.bedNoise = makeNoise(ctx, 3.4, true, 370293);
-    this.transients = Object.fromEntries(['discharge','servo','impact','heavy','collapse','arc'].map((k,i) => [k,makeTransient(ctx,k,2837+i*671)]));
+    this.transients = Object.fromEntries(Object.keys(CUE_LENGTH).map((k,i) => [k,makeTransient(ctx,k,2837+i*671)]));
     this.low = this.loop('lowpass', 115, .92, .18, .71, -.1);
     this.high = this.loop('bandpass', 650, .62, .05, 1, .1);
     this.ambientAt = ctx.currentTime + 2;
@@ -364,7 +387,7 @@ export class GameAudio {
   }
   contact(sp, kind, gain, opts={}) {
     const rate=opts.rate||(.93+this.random()*.14);
-    const dur=this.transients[kind].duration || (kind==='discharge'?.48:kind==='collapse'?.69:kind==='servo'?.32:kind==='heavy'?.47:.28);
+    const dur=this.transients[kind].duration || CUE_LENGTH[kind] || .28;
     this.voice({sample:kind, dur:dur/rate, gain, rate, attack:.001, ...opts},sp);
   }
   playStep(surface = '.', running = false) {
@@ -422,13 +445,39 @@ export class GameAudio {
         this.contact(self,'servo',.34,priority);
         this.burst(self, 680, 850, .19, .09, {colour:true, attack:.035, ...priority});
         break;
-      case 'pulse': case 'fire': case 'discharge':
-        this.contact(self,'discharge',.91,{priority:4});
-        this.contact({gain:.68,pan:.17},'servo',.28,{delay:.16,...game});
+      case 'pulse': case 'fire': case 'discharge': {
+        const id=detail && detail.weaponId || state && state.weaponId || 'pulse';
+        const sample=['pistol','scattergun','carbine'].includes(id)?id:'discharge';
+        const gain=sample==='scattergun'?.96:sample==='carbine'?.70:sample==='pistol'?.84:.91;
+        this.contact(self,sample,gain,{priority:4});
+        if(sample==='discharge')this.contact({gain:.68,pan:.17},'servo',.28,{delay:.16,...game});
         if(detail && !detail.hit && Number.isFinite(detail.tx) && Number.isFinite(detail.ty) &&
           Math.hypot(detail.tx-detail.x,detail.ty-detail.y)<7.5){
-          this.contact(this.spatial({x:detail.tx,y:detail.ty},state),'arc',.46,{delay:.035,...game});
+          this.contact(this.spatial({x:detail.tx,y:detail.ty},state),'arc',.37,{delay:.035,...game});
         }
+        break;
+      }
+      case 'weapon-pickup':
+        this.contact(spatial,'equip',.52,{...priority});
+        this.burst(self,1180,2160,.12,.085,{delay:.073,...game});
+        break;
+      case 'weapon-switch':
+        if(!rare(.09)) break;
+        this.contact(self,'equip',.45,{rate:1.12,...priority});
+        break;
+      case 'reload': {
+        if(!rare(.16)) break;
+        const id=detail && detail.weaponId;
+        this.contact(self,'equip',.56,{rate:id==='scattergun'?.76:id==='pistol'?1.25:1,...priority});
+        this.contact({gain:.68,pan:.12},'servo',.22,{delay:.17,...game});
+        break;
+      }
+      case 'reload-complete':
+        this.contact(self,'equip',.37,{rate:1.44,...priority});
+        break;
+      case 'dry':
+        if(!rare(.12)) break;
+        this.contact(self,'dry',.37,{rate:1.11,...priority});
         break;
       case 'recover': case 'coil-recover': case 'weapon-recover': case 'tool-ready':
         this.contact(self,'servo',.19,{rate:1.17,...game});
@@ -471,6 +520,7 @@ export class GameAudio {
         this.burst(self, 2700, 770, .095, .085, { delay:.26, ...game });
         break;
       case 'pickup': case 'loot': case 'heal':
+        if(detail && detail.type==='ammo'){ this.contact(spatial,'equip',.39,{rate:1.26,...game});break; }
         this.burst(spatial, 2510, 980, .12, .14, game);
         this.tone(self, 295, name === 'heal' ? 432 : 698, .19, .10, { wave:'triangle', ...game });
         break;

@@ -110,6 +110,14 @@ const extra={
 for(const [name,pose] of Object.entries(extra))MODELS[name]={scale:({boss:1.38,drone:.5,crate:.49,log:.42})[name]||.79,width:.83,lift:name==='drone'?.47:0,tint:['boss','drone','hazard'].includes(name)?3:name==='log'?1:4,pose};
 MODELS.brute={...MODELS.warden,scale:1.3};MODELS.loot={...MODELS.drone,scale:.5,lift:.15,tint:1};
 MODELS.switch={...MODELS.terminal,tint:1};MODELS.door={...MODELS.exit,tint:4};
+// Three collectible emblems are intentionally geometric fictional arcade tokens;
+// no depiction of a real mechanism. Hover rings and the P/S/C centre glyph read
+// together with each pickup's distinct amber, violet or cyan colour.
+MODELS.weapon={scale:.48,width:1.06,lift:.17,tint:7,pose:["   /---\\   ", "  /[ P ]\\  ", "  \\#===#/  ", "   \\___/   "]};
+MODELS.pistol={...MODELS.weapon,tint:8,pose:["   /---\\   ", "  /[ P ]\\  ", "  \\#===#/  ", "   \\___/   "]};
+MODELS.scattergun={...MODELS.weapon,tint:11,width:1.26,pose:[" .---O---. ", " |<# S #>| ", " |<===== >| ", "  \\_____/  "]};
+MODELS.carbine={...MODELS.weapon,tint:7,pose:["   /[+]\\   ", "  <[ C ]>  ", "  <[===]>  ", "   \\[_]/   "]};
+MODELS.ammo={scale:.36,width:1.10,lift:.11,tint:6,pose:["  _______  ", " /[ A A ]\\ ", "|[=+ + =]|", " \\_______/ "]};
 for (const model of Object.values(MODELS)) {
   const width = Math.max(...model.pose.map(row=>row.length));
   model.pose = model.pose.map(row => row.padStart(row.length + Math.floor((width-row.length)/2),' ').padEnd(width,' '));
@@ -142,14 +150,15 @@ function canvasSize(canvas) {
 
 // Screen-space phosphor cells: sampling geometry into a real 5×7 glyph atlas avoids
 // tiny, stretched bits of a perspective texture masquerading as ASCII.
-const symbols=' .:;-=+*#%@/\\|_[]<>OoX~!^';
+const symbols=' .:;-=+*#%@/\\|_[]<>OoX~!^PSCAHNT';
 const masks=[
  [0,0,0,0,0,0,0],[0,0,0,0,0,0,4],[0,0,4,0,0,4,0],[0,4,0,0,4,4,8],
  [0,0,0,14,0,0,0],[0,0,31,0,31,0,0],[0,4,4,31,4,4,0],[0,17,10,31,10,17,0],
  [0,10,31,10,31,10,0],[17,2,4,8,16,17,0],[14,17,23,21,23,16,14],[1,2,2,4,8,8,16],
  [16,8,8,4,2,2,1],[4,4,4,4,4,4,4],[0,0,0,0,0,0,31],[14,8,8,8,8,8,14],
  [14,2,2,2,2,2,14],[0,2,4,8,4,2,0],[0,8,4,2,4,8,0],[14,17,17,17,17,17,14],
- [0,0,14,17,17,14,0],[17,17,10,4,10,17,17],[0,0,0,9,22,0,0],[4,4,4,4,0,4,0],[0,4,10,17,0,0,0]
+ [0,0,14,17,17,14,0],[17,17,10,4,10,17,17],[0,0,0,9,22,0,0],[4,4,4,4,0,4,0],[0,4,10,17,0,0,0],
+ [30,17,17,30,16,16,16],[15,16,16,14,1,1,30],[14,17,16,16,16,17,14],[14,17,17,31,17,17,17],[17,17,17,31,17,17,17],[17,25,21,19,17,17,17],[31,4,4,4,4,4,4]
 ];
 const tileN=symbols.length;
 const lid=Object.fromEntries(Array.from(symbols,(k,i)=>[k,i]));
@@ -300,6 +309,68 @@ function actorFrame(e,p,t){
  const ang=Math.atan2(p.y-e.y,p.x-e.x)-(e.yaw??e.facing??Math.atan2(p.y-e.y,p.x-e.x)),co=Math.cos(ang),si=Math.sin(ang);
  return actorPose(e.type,state,frame,co<-.57?3:si>.58?1:si<-.58?-1:0);
 }
+/* Material swatches: shade tables bake the hand-authored 32×24 UV panels once.
+   Nearest-neighbour ASCII sampling remains one table read per visible cell. */
+const TEXW=32,TEXH=24,TEXA=TEXW*TEXH;
+const materials=Object.create(null),wallKinds='#12345D';
+for(let stage=1;stage<=3;stage++)for(const kind of wallKinds)for(let variant=0;variant<4;variant++){
+ const tex=new Uint16Array(8*TEXA),thm=THEMES[stage];
+ for(let v=0;v<TEXH;v++)for(let u=0;u<TEXW;u++){
+  const edge=u<2||u>29,top=v<2,bottom=v>21,n=(u*17+v*13+variant*7)%23;
+  let g='.',pal=thm.surface,l=0,em=0;
+  if(kind==='#'){
+   pal=stage===1?5:stage===2?10:2;
+   const seam= ((u+(v>>2)*5)%16===0)||v%6===0;
+   g=seam?'-':n<5?':':'.';l=seam?-1:0;
+   if(v<3){g='=';pal=5;l=2;}
+   if(v>18&&u>2&&u<28&&v%3===0){g='#';l=-1;}
+   if(stage===3&&v<9&&u>4&&u<27){g=(u%5===0)?'|':'.';pal=11;l=-1;}
+   if(variant===2&&v===5&&u>5&&u<25){g='-';pal=thm.accent;l=2;em=3;}
+  }else if(kind==='1'){
+   // Transit depot: recessed black windows above weathered enamel siding.
+   pal=stage===1?0:5;
+   const window=v>=4&&v<13&&u>=3&&u<=28&&variant!==3;
+   if(window){pal=7;g=u===3||u===28||v===4||v===12||u===16?'|':n<4?':':' ';l=(u===3||v===4)?1:-3;}
+   else {g=v%5===0?'=':n<3?'%':':';l=v%5===0?0:-2;}
+   if(v>=17&&v<=19){pal=7;g=v===18?'=':'-';l=0;em=3;}
+   if(variant===3&&v===8&&u>7&&u<24){g='N';pal=8;l=2;}
+  }else if(kind==='2'){
+   // Pump facility: corrugated oxidized metal, heavy brackets and bright service line.
+   pal=5;g=u%5===0?'|':n<5?'#':':';l=u%5===0?1:-1;
+   if(v>4&&v<9){pal=8;g=v===7?'=':'-';l=1;em=4;}
+   if(v>12&&v<18&&u>5&&u<26){pal=10;g=v%2?'=':'#';l=-1;}
+   if(v===14&&u===16&&variant!==0){pal=7;g='O';em=5;}
+  }else if(kind==='3'){
+   // Security energy cells: dark plate with inlaid violet strips and a bright matrix.
+   pal=11;g=(u%8===0?'|':n<4?'%':':');l=-1;
+   if(v>2&&v<20&&(u===3||u===4||u===27||u===28)){g='|';pal=7;l=1;em=4;}
+   if(v>7&&v<14&&u>8&&u<24){g=v%2?'X':'#';pal=2;l=0;em=2;}
+   if(v===14||v===7){g='=';pal=5;l=-1;}
+  }else if(kind==='4'){
+   // Stacked freight modules: big corner frames, broad chevrons, dimpled panels.
+   pal=8;g=n<4?'#':'.';l=-1;
+   if(v===5||v===18||u===7||u===24){g=v===5||v===18?'=':'|';l=1;}
+   if(v>7&&v<17&&u>8&&u<23){const a=Math.abs(u-16);g=Math.abs(a-(v-8)*.8)<1.8?(u>16?'\\':'/'):'.';l=1;}
+   if(v>19&&u>7&&u<23){g='-';l=-1;pal=5;}
+  }else if(kind==='5'){
+   // Reactor tower: vertical cooling fins, inspection vents and status light collars.
+   pal=10;g=u%4===0?'|':'.';l=u%4===0?1:-2;
+   if(v%7<2){g='=';pal=7;l=1;em=4;}
+   if(v>8&&v<15&&u>9&&u<22){g=u%3===0?'|':'#';pal=5;l=-1;}
+   if(v===5&&u>12&&u<20){g='O';pal=8;em=5;}
+  }else if(kind==='D'){
+   pal=8;g=u%4===0?'|':v%4===0?'=':'#';l=-1;
+   if(v<4||v>19){g=((u>>2)&1)?'/':'\\';pal=4;l=2;}
+   if(Math.abs(u-15.5)<1.7){g='|';pal=5;l=2;}
+   if(v===6&&u>8&&u<23){pal=3;g='=';em=5;}
+  }
+  if(edge||top||bottom){g=edge?'|':'=';pal=kind==='4'||kind==='D'?4:5;l=edge?0:1;}
+  // Rivet clusters on each interface remain legible even at modest render quality.
+  if((u===2||u===29)&&(v===3||v===20)){g='+';l=2;}
+  for(let b=0;b<8;b++)tex[b*TEXA+v*TEXW+u]=idx(pal,clamp(Math.max(em,b+l),0,7),lid[g]);
+ }
+ materials[stage+kind+variant]=tex;
+}
 const wave=new Int8Array(256);for(let i=0;i<256;i++)wave[i]=Math.round(Math.sin(i*Math.PI/128)*15);
 const h32=(a,b)=>{let n=Math.imul(a,36963)^Math.imul(b,41851);return (Math.imul(n^(n>>>13),1597334677)>>>24);};
 const panorama=Array.from({length:3},(_,stage)=>Array.from({length:512},(_,i)=>{
@@ -338,6 +409,27 @@ for(const y of [3,15])for(const x of [5,12,19]){
  structure(3,[span(x,y-w,0,x,y,h,0,5,'/'),span(x,y+w,0,x,y,h,0,5,'/'),
   span(x,y-w,.44,x,y+w,.44,0,4,'='),span(x,y,1.3,x,y,h+.46,5,4,'|'),
   span(x,y,h+.4,x,y,h+.5,2,7,'*'),span(x,y-.9,h*.7,x,y+.9,h*.7,1,5,'=')]);
+}
+// Stage-specific key landmarks. Every added piece sits high over the playable
+// route or hugs an existing wall; visual detail does not imply new collision.
+for(const x of [3.6,10.7,15.8]){
+ const y=6.45;
+ structure(1,[span(x,y,.12,x,y,1.25,5,4,'|'),span(x,y,1.25,x,y,1.44,3,7,'O'),
+  span(x,y,1.12,x,y+.24,1.12,8,5,'='),span(x,y+.24,1.12,x,y+.24,1.38,5,4,'|')]);
+}
+for(const x of [7.3,13.1]){
+ const a=3.0,b=5.6,h=1.6;
+ structure(2,[span(x,a,h,x,b,h,5,5,'='),span(x,a,h+.14,x,b,h+.14,8,4,'='),
+  span(x,a,1.03,x,a,h,5,3,'|'),span(x,b,1.03,x,b,h,5,3,'|'),
+  span(x,a+.28,h-.10,x,a+.38,h-.10,7,7,'+'),span(x,b-.38,h-.10,x,b-.28,h-.10,7,7,'+')]);
+}
+for(const y of [6.0,12.8]){
+ const cx=12.4,z=2.12,r=.65;
+ for(let j=0;j<10;j++){
+  const a=TAU*j/10,b=TAU*(j+1)/10;
+  structure(3,[span(cx+Math.cos(a)*r,y+Math.sin(a)*r,z,cx+Math.cos(b)*r,y+Math.sin(b)*r,z,7,j%2?5:4,'=')]);
+ }
+ structure(3,[span(cx,y,1.5,cx,y,z+.3,5,5,'|'),span(cx,y,z+.3,cx,y,z+.4,8,7,'O')]);
 }
 function wireGrid(renderer,segments,p,c,s,fx,fy,hz){
  const {cols,rows,depth,tiles}=renderer,half=cols*.5;
@@ -446,7 +538,7 @@ export class Renderer{
    const tsky=stage===3?2:5,acc=theme.accent;
    for(let x=0;x<cols;x++){
      const side=(x+.5-cols/2)/fx,az=(Math.atan(side)+p.angle)/TAU;
-     const k=((Math.floor(az*512)%512)+512)&511,sk=sky[k],skyH=hz-sk[0]*rows/150;
+     const k=((Math.floor(az*512)%512)+512)&511,sk=sky[k],skyH=hz-sk[0]*rows/150,cloud=(wave[(k*2+tick/6|0)&255]+wave[(k*5+46)&255]);
      for(let y=0;y<hrow;y++){
        let id;const at=y*cols+x, v=hz-y,star=h32(k,y);
        if(stage===2){
@@ -457,10 +549,12 @@ export class Renderer{
          const lamp=sk[1]&&Math.abs(y-skyH)<1;
          id=lamp?idx(3,5,lid['+']):((k&3)===0&&((y-(skyH|0))%3)===1)?idx(4,3,lid[':']):idx(tsky,2,y<skyH+1?lid['_']:lid['|']);
        }else{
-         const d=((x-sunx)*.75)**2+(y-suny)**2;
-         if(seesSun&&d<rr*rr*1.1&&d>rr*rr*.67)id=idx(stage===3?4:0,5,lid[(y&1)?'=':'-']);
-         else if(seesSun&&d<rr*rr*.68)id=idx(0,0,0);
-         else id=star>251?idx(tsky,4,star===255?lid['+']:lid['.']):idx(tsky,0,0);
+         const d=((x-sunx)*.75)**2+(y-suny)**2,fog=clamp((3-v*7/rows)|0,0,3);
+         if(seesSun&&d<rr*rr*1.12&&d>rr*rr*.68)id=idx(stage===3?8:10,stage===3?6:5,lid[(y&1)?'=':'-']);
+         else if(seesSun&&d<rr*rr*.68)id=stage===3?idx(8,4+(y&1),lid[(y&1)?'=':' ']):idx(10,1,0);
+         else if(star>251)id=idx(tsky,4,star===255?lid['+']:lid['.']);
+         else if(Math.abs(v-rows*.23-cloud*.045)<1.1&&cloud>1)id=idx(stage===3?8:10,stage===3?2:1,lid[star>210?'-':' ']);
+         else id=idx(stage===3?(fog>=2?8:2):10,fog,0);
        }
        tiles[at]=id;
      }
@@ -473,19 +567,20 @@ export class Renderer{
      for(let x=0;x<cols;x++,wx+=du,wy+=dv){
        const tx=Math.floor(wx),ty=Math.floor(wy),u=wx-tx,v=wy-ty,kind=map[ty]?.[tx];
        let color=theme.floor,l=lit,g=lid['.'];
+       const floorLuma=(stage===1?(tx%6===0?1:0):stage===2?(ty%4===0?1:0):(tx+ty)%5===0?1:0);
        if(kind==='='){
          if(stage===1){
            const rail=Math.min(Math.abs(v-.16),Math.abs(v-.84)),sleeper=u<.14||u>.92;
            if(rail<Math.min(.12,.031+step*.25)){color=1;l=Math.min(6,lit+2);g=lid['='];}
            else if(sleeper){color=4;l=Math.min(5,lit+1);g=lid['#'];}
            else if(((u*8|0)+(v*6|0))%5===0){color=5;g=lid[':'];}else{l=Math.max(1,l-2);g=lid[';'];}
-         }else{color=5;g=u*8%1<.30?lid['|']:lid[':'];if(g===lid['|'])l=Math.min(6,l+1);}
+         }else{color=5;const rim=u<.08||v<.08||u>.92||v>.92;g=rim?lid['=']:u*8%1<.30?lid['|']:lid[':'];if(rim){color=stage===3?7:8;l=Math.min(6,l+2);}else if(g===lid['|'])l=Math.min(6,l+1);}
        }else if(kind==='~'){
          const w=wave[((wx*27+wy*18+tick*2)|0)&255]+wave[((wy*41-tick*3)|0)&255];
-         color=stage===3?2:1;g=w>13?lid['~']:w>3?lid['-']:lid['.'];l=clamp(l+(w>14?2:-1),1,6);
+         color=stage===3?2:w>14?7:1;g=w>13?lid['~']:w>3?lid['-']:lid['.'];l=clamp(l+(w>14?2:-1),1,6);
        }else if(u<Math.min(.12,.02+step*.14)||v<Math.min(.12,.02+step*.14)){l=Math.max(2,l);g=(u<v)?lid['|']:lid['-'];}
        else if(((tx+ty*3)&3)===0 && u>.25 && u<.75 && v>.33 && v<.7){color=5;l=Math.max(1,l-1);g=lid['='];}
-       else{l=Math.max(0,l-2);g=((u*7|0)+(v*9|0))%6===0?lid[':']:lid['.'];}
+       else{l=Math.max(0,l-2+floorLuma);g=((u*7|0)+(v*9|0))%6===0?lid[':']:lid['.'];}
        tiles[at+x]=idx(color,l,g);
      }
    }
@@ -495,27 +590,9 @@ export class Renderer{
      const dest=r.type==='5'?1.87:r.type==='4'?.93:r.type==='D'?1.08:r.type==='#'?.96:1.31;
      const bot=hz+.5*fy/d,top=bot-dest*fy/d,dh=bot-top;
      const lo=Math.max(0,Math.floor(top)),hi=Math.min(rows,Math.ceil(bot)),u=r.u,edge=Math.min(u,1-u);
-     const tint=r.type==='1'?0:r.type==='2'?5:r.type==='3'?2:r.type==='D'?4:theme.surface,varn=h32(r.x,r.y)%4;
-     const base=clamp(5-(d*.23|0)-r.side,1,6),qu=u*16|0;
-     for(let y=lo;y<hi;y++){
-       const v=clamp((y+.5-top)/dh,0,.999),qv=v*18|0;
-       let l=base,col=tint,g=motif[(qu+qv*3+varn)&15];
-       if(r.type==='D'){
-         if(v<.17||v>.83){g=lid[(qu&2)?'/':'\\'];l=base+1;}
-         else if(edge<.10||Math.abs(u-.5)<.04){g=lid['|'];l=base+1;}
-         else if(qv&1){g=lid['='];l=base-1;}else{g=lid['#'];l=base;}
-       }else if(r.type==='5'){
-         g=(qu&3)===0?lid['|']:lid[':'];l=base-1;
-         if((qv%5)===0){g=lid['='];col=acc;l=base+1;}
-       }else if(edge<.047){g=lid['|'];l=edge<.024?base-2:base+1;}
-       else if(v<.075||v>.91||Math.abs(v-.70)<.022){g=lid['='];l=v<.075?base+1:base-2;}
-       else if(v>.16&&v<.23 && u>.13&&u<.79){g=lid['='];col=acc;l=base+1;}
-       else if(v>.34&&v<.62&&u>.20&&u<.77&&varn===1){g=(qv&1)?lid['=']:lid[':'];l=(qv&1)?base+1:base-2;}
-       else if(varn===2&&Math.abs(u-(.92-v*.72))<.065){g=lid['/'];l=base+1;}
-       else if(qv===5||qu===4){g=qv===5?lid['-']:lid['|'];l=base-1;}
-       else l=base-((qu+qv+varn)%3===0?1:0);
-       tiles[y*cols+x]=idx(col,clamp(l+Math.round(flash),0,7),g);
-     }
+     const varn=h32(r.x,r.y)%4,tex=materials[stage+r.type+varn]||materials[stage+'#'+varn];
+     const base=clamp(6-(d*.30|0)-r.side+Math.round(flash),1,7),qu=clamp((u*TEXW)|0,0,TEXW-1),uv=base*TEXA+qu;
+     for(let y=lo;y<hi;y++){const qv=clamp(((y+.5-top)/dh*TEXH)|0,0,TEXH-1);tiles[y*cols+x]=tex[uv+qv*TEXW];}
    }
    wireGrid(this,landmarks[stage-1]||[],p,c,s,fx,fy,hz);
    const list=this.sceneList;list.length=0;
@@ -523,17 +600,18 @@ export class Renderer{
      const rx=e.x-p.x,ry=e.y-p.y,d=rx*c+ry*s,q=-rx*s+ry*c;if(d>.13&&d<22)list.push({e,d,q});}
    list.sort((a,b)=>b.d-a.d);
    for(const {e,d,q} of list){
-     const m=MODELS[e.type],a=ACTORS[e.type],f=a?actorFrame(e,p,t):null,tw=f?f.w:m.bitmap[0].length,th=f?f.h:m.bitmap.length;
+     const m=e.type==='weapon'?(MODELS[e.weaponId]||MODELS.weapon):MODELS[e.type],a=ACTORS[e.type],f=a?actorFrame(e,p,t):null,tw=f?f.w:m.bitmap[0].length,th=f?f.h:m.bitmap.length;
      const sh=(a?a.size:m.scale)*fy/d,sw=(a?a.aspect*a.size:m.width*m.scale)*fx/d;
-     const mid=cols*.5+q/d*fx,x0=mid-sw*.5,bob2=a?(e.type==='drone'?Math.sin(t*4+(e.phase||0))*.09:0):Math.sin(t*3+(e.phase||0))*.017;
+     const mid=cols*.5+q/d*fx,x0=mid-sw*.5,bob2=a?(e.type==='drone'?Math.sin(t*4+(e.phase||0))*.09:0):Math.sin(t*3+(e.phase||0))*(e.type==='weapon'||e.type==='ammo'?.047:.017);
      const ground=hz+.5*fy/d;
      const fade=e.alive?0:clamp(e.dissolve??1,0,1),settle=fade*.22;
      const y0=ground-(m.lift+bob2-settle)*fy/d-sh;
      const left=Math.max(0,Math.floor(x0)),right=Math.min(cols,Math.ceil(x0+sw));
      const tint=e.active?6:(a?a.tint:m.tint),target=e===state.waypoint,charge=!!(a&&e.alive&&e.charge>0),attack=a&&e.anim==='attack'&&e.alive;
+     const pickup=e.type==='weapon'||e.type==='ammo';
      const progress=clamp(e.animProgress??0,0,1),hi=Math.min(rows,Math.ceil(y0+sh)),lo=Math.max(0,Math.floor(y0));
      const chargeRole=e.type==='shade'?2:3;
-     if(a){
+     if(a||pickup){
        // Foot contact and hovering drones share the same world-space ground projection.
        const sx=Math.max(1,sw*.30),sy=Math.max(.65,sx*.22);
        for(let x=Math.max(0,Math.floor(mid-sx));x<Math.min(cols,Math.ceil(mid+sx));x++){
@@ -541,7 +619,7 @@ export class Renderer{
          const rx=(x+.5-mid)/sx;
          for(let y=Math.max(0,Math.floor(ground-sy));y<Math.min(rows,Math.ceil(ground+sy));y++){
            const ry=(y+.5-ground)/sy,dist=rx*rx+ry*ry;
-           if(dist<1)tiles[y*cols+x]=idx(theme.floor,1,dist<.55?0:lid['.']);
+           if(dist<1)tiles[y*cols+x]=pickup&&dist>.40?idx(tint,5,lid['-']):idx(theme.floor,1,dist<.55?0:lid['.']);
          }
        }
      }
@@ -566,6 +644,7 @@ export class Renderer{
        }
      }
      const xc=Math.floor(mid),yc=Math.floor(y0-1.7+(Math.sin(t*4)*.42));
+     if(pickup&&xc>1&&xc<cols-1&&yc>=0&&yc<rows&&this.depth[xc]+.1>=d){tiles[yc*cols+xc]=idx(tint,6,lid[e.type==='ammo'?'A':e.weaponId==='pistol'?'P':e.weaponId==='scattergun'?'S':'C']);}
      if(target&&xc>1&&xc<cols-2&&yc>1&&yc<rows&&this.depth[xc]+.35>=d){
        tiles[yc*cols+xc]=idx(4,7,lid['!']);tiles[yc*cols+xc-1]=idx(4,6,lid['[']);tiles[yc*cols+xc+1]=idx(4,6,lid[']']);
      }

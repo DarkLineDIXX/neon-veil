@@ -297,3 +297,34 @@ body[data-state=victory] .terminal-art { background:radial-gradient(ellipse at c
 #hud[data-damage=true]::after { border-color:#ed406a99; }
 #hud[data-dash=true]::after { border:2px solid #84fff27a; }
 @media (max-width:650px){#viewmodel { inset:auto 5% 0 5%; width:90%; height:39%; }}
+
+/* v0.4 tactical loadout, in the same terminal vocabulary as the world */
+#toolReadout{min-width:125px;gap:3px;border-left-color:#b5a1e4}
+#toolReadout #activeWeapon{display:block;font-size:.65rem;letter-spacing:.09em;color:#cbb7f1}
+#ammoReadout{display:flex;align-items:baseline;gap:.4rem;color:#f5ece0}
+#ammoCount{font:800 1.65rem/1 monospace;color:#e8e1fa;font-variant-numeric:tabular-nums}
+#ammoReserve{font-size:.7rem;color:#ada8c3}
+#weaponSlots{position:absolute;bottom:calc(var(--bottom) + 46px);right:var(--right);display:flex;gap:4px;pointer-events:auto;}
+#weaponSlots button{min-width:54px;padding:.46rem .36rem;display:grid;gap:.26rem;align-items:center;background:#130f21ef;color:#b5a6cf;border:1px solid #544461;font-size:.65rem}
+#weaponSlots button[aria-pressed=true]{background:#302846;border-color:#96e4d4;color:#a7fff2}
+#weaponSlots button[data-owned=false]{opacity:.38}
+#weaponSlots kbd{font-size:.55rem}
+.touch-weapon-actions{position:absolute;display:flex;gap:5px;right:0;bottom:calc(100% + 62px)}
+.touch-weapon-actions .touch-action{width:57px;min-height:40px}
+@media (any-pointer:coarse){
+ #weaponSlots{display:none}
+ #toolReadout{bottom:calc(var(--bottom) + var(--pad-size) + 53px);min-width:96px;display:grid}
+ #ammoCount{font-size:1.25rem}
+ #toolReadout #activeWeapon{font-size:.55rem}
+ #ammoReserve{font-size:.62rem}
+}
+@media(max-width:520px) and (any-pointer:coarse){#toolReadout{display:grid;bottom:calc(var(--bottom) + var(--pad-size) + 52px);min-width:92px;}#toolState{font-size:.53rem}}
+@media(max-width:800px) and (pointer:fine){#weaponSlots button{min-width:40px;padding:.22rem .25rem}.play-hints{max-width:52%;justify-content:flex-end}}
+@media(max-height:430px) and (orientation:landscape) and (any-pointer:coarse){#toolReadout{bottom:calc(var(--bottom) + 43px);left:calc(var(--left) + var(--pad-size) + 8px);min-width:83px; padding:.25rem}.touch-weapon-actions{bottom:calc(100% + 51px)}}
+
+#threatReadout{display:flex;gap:.4rem;align-items:center;padding:0 .5rem;border:1px solid #544461;background:#130f21;color:#88b8a8;font-size:.66rem}
+#threatReadout[data-danger=alert]{color:#ffcf93;border-color:#916e49}
+#threatReadout[data-danger=attack]{color:#ffd9dc;border-color:#db657b;background:#431a29}
+@media(max-width:750px){#threatReadout .hud-label{display:none}#threatReadout{font-size:.55rem;padding:0 .25rem}}
+@media(max-width:420px){#threatReadout{display:none}}
+@media(min-height:560px) and (any-pointer:fine){#message{top:60%;bottom:auto;max-width:min(70%,34rem)}}

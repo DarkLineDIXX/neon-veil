@@ -1,7 +1,7 @@
-import { Game } from './game.js?v=0.3.0';
-import { Renderer } from './render.js?v=0.3.0';
-import { GameAudio } from './audio.js?v=0.3.0';
-import { Viewmodel } from './viewmodel.js?v=0.3.0';
+import { Game, WEAPONS } from './game.js?v=0.4.0';
+import { Renderer } from './render.js?v=0.4.0';
+import { GameAudio } from './audio.js?v=0.4.0';
+import { Viewmodel } from './viewmodel.js?v=0.4.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
@@ -25,13 +25,15 @@ let volume=clamp(Number(storage.get('neon-veil-volume','65'))||0,0,100);
 let quality=storage.get('neon-veil-quality','low');
 if(!['auto','low','medium','high'].includes(quality))quality='auto';
 function unlockAudio(){if(!muted)audio.unlock()}
+for(const el of document.querySelectorAll('[data-slot]'))el.addEventListener('click',()=>{if(game.status==='playing'){unlockAudio();game.selectWeapon(el.dataset.slot)}});
+
 audio.setVolume(volume/100);audio.setMuted(muted);
 game.onEvent=(event,detail)=>{
   audio.event(event,detail,game);
   viewmodel.event?.(event,detail);
   if(event==='pulse'&&!(feedback==='banish'&&game.time<feedbackUntil)){feedback=detail?.hit?'hit':'pulse';feedbackUntil=game.time+.19;}
   if(event==='banish'){feedback='banish';feedbackUntil=game.time+.28;}
-  if(event==='blocked'){feedback='blocked';feedbackUntil=game.time+.24;}
+  if(event==='blocked'||event==='dry'){feedback='blocked';feedbackUntil=game.time+.24;}
   if(event==='start'||event==='stage'){feedback='';feedbackUntil=0;}
 };
 function soundToggle(){
@@ -77,7 +79,7 @@ $('pauseButton')?.addEventListener('click',togglePause);
 $('fullscreenButton')?.addEventListener('click',async()=>{
   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}
 });
-for(const [id,action] of [['pulseButton','pulse'],['dashButton','dash'],['interactButton','interact']]){
+for(const [id,action] of [['pulseButton','pulse'],['dashButton','dash'],['interactButton','interact'],['cycleButton','cycleWeapon'],['reloadButton','reload']]){
   const el=$(id);
   el?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
     if(action==='pulse'){pulsePointer=e.pointerId;try{el.setPointerCapture(e.pointerId)}catch{}}
@@ -87,7 +89,7 @@ for(const [id,action] of [['pulseButton','pulse'],['dashButton','dash'],['intera
   el?.addEventListener('click',e=>{if(e.detail===0)activeAction(action)});
 }
 document.addEventListener('keydown',e=>{
-  const controls=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','Escape','KeyP'];
+  const controls=['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyR','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','Escape','KeyP'];
   if(controls.includes(e.code) && (game.status==='playing'||e.code==='Escape'))e.preventDefault();
   if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)togglePause();return}
   if(game.status!=='playing')return;
@@ -96,6 +98,9 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space')activeAction('pulse');
   if(e.code==='ShiftLeft'||e.code==='ShiftRight')activeAction('dash');
   if(e.code==='KeyE')activeAction('interact');
+  if(e.code==='KeyQ')activeAction('cycleWeapon');
+  if(e.code==='KeyR')activeAction('reload');
+  if(/^Digit[1-4]$/.test(e.code))game.selectWeapon(['pulse','pistol','scattergun','carbine'][Number(e.code.slice(-1))-1]);
 });
 document.addEventListener('keyup',e=>keys.delete(e.code));
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.status==='playing')togglePause()});
@@ -122,6 +127,7 @@ canvas.addEventListener('pointerup',e=>{if(dragPointer===e.pointerId){dragPointe
 canvas.addEventListener('pointercancel',()=>{dragPointer=null});
 document.addEventListener('pointerup',e=>{if(e.button===0)pulseHeld=false;});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{if(game.status==='playing'){e.preventDefault();game.cycleWeapon(e.deltaY<0?-1:1)}},{passive:false});
 const pad=$('movePad'),knob=$('moveKnob');
 function updateMove(e){
   const r=pad.getBoundingClientRect(),rad=Math.max(20,Math.min(r.width,r.height)*.38);
@@ -160,7 +166,7 @@ function drawRadar(){
   }
   ctx.drawImage(radarBackground,0,0);
   for(const e of game.actors||[]){if(!e.alive||!(e.alert>0)||Math.hypot(e.x-game.player.x,e.y-game.player.y)>9)continue;ctx.fillStyle=e.charge>0?'#ffd388':'#db6a85';ctx.fillRect(ox+e.x*step-1,oy+e.y*step-1,2,2);}
-  const icons={core:'#65f6e5',terminal:'#65f6e5',switch:'#65f6e5',generator:'#f8d57d',beacon:'#f8d57d',door:'#f59c6c',exit:'#8effa9',log:'#b58aff',loot:'#b58aff',med:'#89f7a9',cell:'#85cfff',crate:'#e6be86',hazard:'#fc7495'};
+  const icons={core:'#65f6e5',terminal:'#65f6e5',switch:'#65f6e5',generator:'#f8d57d',beacon:'#f8d57d',door:'#f59c6c',exit:'#8effa9',log:'#b58aff',loot:'#b58aff',med:'#89f7a9',cell:'#85cfff',crate:'#e6be86',hazard:'#fc7495',weapon:'#ffd88a',ammo:'#adce91'};
   for(const e of game.entities||[]){
     if(!e.alive||!icons[e.type])continue;
     ctx.fillStyle=e.used||e.active?'#587981':icons[e.type];
@@ -193,9 +199,21 @@ function showState(){
   }
   const p=game.player||{};
   updateMeters(p);
-  const ready=p.tool?.ready??(p.energy>=16&&game.pulseCooldown<=0);
-  const toolState=p.tool?.state||'idle';
-  setText('toolState',p.energy<16?'НАКОПЛЕНИЕ':toolState==='interact'?'КОНТАКТ':toolState==='dash'?'СТАБИЛИЗАЦИЯ':ready?'ГОТОВ':'ВОССТАНОВЛЕНИЕ');
+  const threat=(game.actors||[]).filter(e=>e.alive&&e.alert>0&&Math.hypot(e.x-p.x,e.y-p.y)<9);
+  const imminent=threat.some(e=>e.charge>0);
+  setText('threatText',imminent?'АТАКА':threat.length?'КОНТАКТ ×'+threat.length:'ТИХО');
+  $('threatReadout').dataset.danger=imminent?'attack':threat.length?'alert':'quiet';
+
+  const ready=p.tool?.ready??(game.pulseCooldown<=0);
+  const toolState=p.tool?.state||'idle', id=game.weaponId||'pulse', arc=id==='pulse';
+  const weapon=game.weapon||WEAPONS[id]||{};
+  const name=weapon.label||weapon.name||({pulse:'FIELD-ARC',pistol:'ПИСТОЛЕТ',scattergun:'ДРОБОВИК',carbine:'КАРАБИН'}[id]);
+  setText('activeWeapon',name);setText('ammoCount',arc?'∞':String(game.ammo??0));setText('ammoReserve',arc?'энергия':'/ '+(game.reserve??0));
+  setText('toolState',toolState==='reload'?'ПЕРЕЗАРЯДКА':!arc&&game.ammo===0?'R · НЕТ ПАТРОНОВ':arc&&p.energy<16?'НАКОПЛЕНИЕ':toolState==='interact'?'КОНТАКТ':toolState==='dash'?'СТАБИЛИЗАЦИЯ':ready?'ГОТОВ':'ВОССТАНОВЛЕНИЕ');
+  const slots=$('weaponSlots');
+  if(slots)for(const el of slots.querySelectorAll('[data-slot]')){const owned=el.dataset.slot==='pulse'||!!game.loadout?.[el.dataset.slot]?.owned;el.dataset.owned=String(owned);el.disabled=!owned;el.setAttribute('aria-pressed',String(el.dataset.slot===id));}
+  const rb=$('reloadButton');if(rb)rb.disabled=arc||toolState==='reload'||!(game.reserve>0);
+
   $('toolReadout').dataset.ready=String(ready);
   if(lastStage!==game.stage){lastStage=game.stage;setText('districtName',game.stageName||'');}
   $('crosshair').dataset.feedback=game.time<feedbackUntil?feedback:'';
@@ -223,7 +241,7 @@ function update(now){
     let n=0;
     while(accumulator>=STEP && n++<5){
       input.look=look;input.pitch=pitch;look=pitch=0;game.tick(STEP,input);
-      if((keys.has('Space')||pulseHeld||pulsePointer!==null)&&game.pulseCooldown<=0&&game.player.energy>=16)game.pulse();
+      if((keys.has('Space')||pulseHeld||pulsePointer!==null)&&game.pulseCooldown<=0&&game.reloadTime<=0&&game.player.tool?.state!=='reload'&&(game.player.tool?.ready||(game.weaponId!=='pulse'&&game.ammo===0&&game.reserve>0)))game.pulse();
       accumulator-=STEP;
     }
   }else accumulator=0;

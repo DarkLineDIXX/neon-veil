@@ -43,7 +43,7 @@ export function world(map,stage){
  const floors=col(p.str,.60), shaft=col(p.trim,.85);
  for(let z=0;z<H;z++)for(let x=0;x<W;x++){const ch=map[z][x],v=hash(x,z),solid=isWall(ch);
   if(!solid){const tile=ch==='~'?[.10,.31,.29]:ch==='='?[.40,.33,.25]:col(floors,.82+.24*v);
-    g.face([x,0,z],[x,0,z+1],[x+1,0,z+1],[x+1,0,z],tile,ch==='~'?5:1);
+    g.face([x,0,z],[x,0,z+1],[x+1,0,z+1],[x+1,0,z],tile,ch==='~'?5:ch==='='&&stage===3?6:1);
     if(ch==='='&&stage===1){for(let k=0;k<2;k++){g.box(x+.25+k*.5,.016,z+.5,.09,.026,.86,shaft);}for(const k of [.17,.83])g.box(x+.50,.040,z+k,1.01,.034,.042,p.str);}
     else if(ch==='='){for(let j=0;j<4;j++){const k=j*.25;g.face([x+k,.006,z],[x+k,.006,z+1],[x+k+.035,.006,z+1],[x+k+.035,.006,z],shaft);}}
     if((x+3*z)%11===0){g.box(x+.50,.011,z+.50,.48,.012,.34,shaft);for(let k=0;k<4;k++)g.box(x+.34+k*.10,.021,z+.5,.037,.008,.28,floors);}
@@ -124,6 +124,31 @@ export function world(map,stage){
   for(let j=0;j<3;j++){const x=W-2.3,z=H-2.1-j*1.21;g.bar([x,1.84,z],[x,3.7+j*.25,z],.032,p.str);
    g.box(x,3.7+j*.25,z,.10,.08,.10,p.sign,3);}
  }
+ // Larger architectural accents: silhouette stair-stepped roofs, supports, safety bands.
+ // Keep walking areas clear: these are placed only over solid floorplan footprints.
+ for(let z=1;z<H-1;z++)for(let x=1;x<W-1;x++){
+   const c=map[z][x];if(c==='1'&&stage===1&&map[z][x-1]!=='1'&&map[z-1][x]!=='1'){
+     let w=1,d=1;while(map[z][x+w]==='1')w++;while(map[z+d]?.[x]==='1')d++;
+     if(w>1&&d>1){
+       g.box(x+w*.5,1.21,z+d*.5,w+.045,.15,d+.045,p.str);
+       g.box(x+w*.5,1.38,z+d*.5,w*.65,.18,d*.50,p.trim);
+       for(let j=0;j<Math.min(5,w);j++)g.box(x+.52+j,1.12,z-.018,.63,.069,.028,p.sign,3);
+     }
+   }
+   if(c==='5'&&stage===3&&map[z][x-1]!=='5'&&map[z-1][x]!=='5'){
+     let w=1,d=1;while(map[z][x+w]==='5')w++;while(map[z+d]?.[x]==='5')d++;
+     if(w>1&&d>1){
+       g.box(x+w*.50,2.42,z+d*.50,w*.94,.13,d*.94,p.str);
+       const xx=x+w*.50,zz=z+d*.50;
+       g.bar([xx,2.48,zz],[xx,3.21,zz],.19,p.trim,0,.11,7);
+       g.bar([xx,3.24,zz],[xx,3.55,zz],.11,p.lamp,3,.045,7);
+       for(const side of [-1,1]){
+        g.bar([xx+side*w*.43,2.48,zz],[xx,3.21,zz],.035,p.str);
+        g.bar([xx,3.21,zz],[xx,3.68,zz+side*.28],.016,p.sign,3);
+       }
+     }
+   }
+ }
  // District nameplates, maintenance grilles and cable bundles sit flush on collision surfaces.
  // Contrasting panels help orientation in peripheral vision, beyond uniform corridor tiles.
  for(let z=1;z<H-1;z++)for(let x=1;x<W-1;x++){
@@ -149,6 +174,30 @@ export function world(map,stage){
     if(side%2===0)g.box(x,yy,z+(side===0?1:-1)*(d*.5+.005),w*.68,.045,.018,p.lamp,3);
     else g.box(x+(side===3?1:-1)*(w*.5+.005),yy,z,.018,.045,d*.72,p.lamp,3);}
   }}
+ // Static local lighting: distribute the colors of visible fixtures to nearby
+ // open tiles, with falloff and simple wall stops. Baked once into vertex RGB.
+ const gw=W+4,gh=H+4,field=new Float32Array(gw*gh*3);
+ for(let z=0;z<H;z++)for(let x=0;x<W;x++){
+   if(!isWall(map[z][x])||hash(x,z)<.55)continue;
+   const color=hash(x,z)>.78?p.sign:p.lamp;
+   for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){
+    const nx=x+dx,nz=z+dz;if(nx<0||nx>=W||nz<0||nz>=H||isWall(map[nz][nx]))continue;
+    if(Math.abs(dx)>1&&isWall(map[z]?.[x+Math.sign(dx)]))continue;
+    if(Math.abs(dz)>1&&isWall(map[z+Math.sign(dz)]?.[x]))continue;
+    const power=.18/(1+dx*dx+dz*dz)*1.7,k=((nz+2)*gw+nx+2)*3;
+    field[k]+=color[0]*power;field[k+1]+=color[1]*power;field[k+2]+=color[2]*power;
+   }
+ }
+ const sample=(x,z,c)=>field[((Math.max(0,Math.min(gh-1,z+2)))*gw+Math.max(0,Math.min(gw-1,x+2)))*3+c]||0;
+ for(let i=0;i<g.n;i+=7){
+   if(g.v[i+6]===3)continue;
+   const x=g.v[i]-.5,y=g.v[i+1],z=g.v[i+2]-.5,ix=Math.floor(x),iz=Math.floor(z),ax=x-ix,az=z-iz;
+   const lower=.79+.21*Math.min(1,Math.max(0,y*1.35)),strength=1/(1+Math.max(0,y-.6)*.5);
+   for(let c=0;c<3;c++){
+    const pool=(sample(ix,iz,c)*(1-ax)+sample(ix+1,iz,c)*ax)*(1-az)+(sample(ix,iz+1,c)*(1-ax)+sample(ix+1,iz+1,c)*ax)*az;
+    g.v[i+3+c]=g.v[i+3+c]*lower+Math.min(.27,pool)*strength;
+   }
+ }
  return g;
 }
 // Shared articulated keyframes. Every stance uses connected limb endpoints;
@@ -236,10 +285,41 @@ export function model(type,pose=0,mode=0,stage=1,anim='walk'){
    g.crystal(x,hover+dy-.045,z,.041,.067+(wind+strike)*.065,.041,aqua,3,a,4);
   }
   if(wind>.05||strike>.05)g.ring(0,hover,forward-.14,.14+wind*.075,.12+strike*.07,.011,hot,3,step,8);
- }else if(type==='pulseFX'){
+ }else if(type==='ammo'||type.indexOf('weapon:')===0){
+  // Readable collectible silhouettes on illuminated stands.
+  // These are nonfunctional stylized sci-fi exterior shells, never internal mechanisms.
+  const id=type.slice(7),ammo=type==='ammo',compact=id==='pistol',scatter=id==='scattergun',carbine=id==='carbine',
+        accent=ammo?gold:compact?aqua:scatter?[1.22,.49,.16]:carbine?[.71,.38,1.35]:lime;
+  const h=.47+.022*sin(pose*T/8),shell=[.43,.50,.55],shade=[.17,.23,.30];
+  g.box(0,.065,0,.53,.13,.42,black);g.box(0,.135,0,.48,.053,.37,steel);
+  for(const k of [-1,1]){g.box(k*.245,.13,0,.018,.035,.34,accent,3);g.box(0,.13,k*.185,.48,.035,.015,accent,3);}
+  if(ammo){
+   g.box(0,.33+.014*sin(step),0,.35,.25,.24,shell);g.box(0,.456,0,.36,.035,.25,shade);
+   for(let j=0;j<3;j++)g.box(-.108+j*.108,.32,-.125,.062,.142,.016,accent,3);
+   g.box(0,.405,-.127,.31,.02,.016,[.90,.83,.54]);
+  }else {
+   const len=compact?.35:scatter?.63:carbine?.70:.38, tall=compact?.105:scatter?.14:.12;
+   const lx=-len*.5,rx=len*.5;
+   g.box(0,h,0,len,tall,.092,shell);g.box(lx+.06,h+.019,0,.11,tall+.042,.103,shade);
+   if(compact){
+    g.bar([lx+.11,h-.035,0],[lx+.048,h-.205,0],.068,shade,0,.053,4);
+    g.box(-.037,h+.07,0,.23,.046,.100,shade);
+   }else{
+    g.bar([lx+.22,h-.028,0],[lx+.159,h-.182,0],.056,shade,0,.039,4);
+    g.bar([lx-.080,h+.001,0],[lx+.055,h-.061,0],.052,shell,0,.061,4);
+    g.box(rx-.16,h+.024,0,.23,tall+.045,.126,shade);
+    if(scatter){g.box(rx-.145,h-.054,0,.30,.055,.14,shade);g.bar([rx-.08,h+.084,-.033],[rx+.04,h+.042,-.033],.025,accent,3);}
+    if(carbine){g.box(0,h+.084,0,.19,.034,.085,shell);g.box(.03,h+.114,0,.09,.039,.070,shade);g.box(.03,h+.12,-.039,.050,.022,.012,accent,3);}
+   }
+   g.box(rx-.035,h,0,.073,tall*1.1,.118,shade);
+   for(let k of [-1,1])g.box(0,h+.012,k*.052,len*.64,.025,.013,accent,3);
+   g.crystal(rx+.015,h,0,.025,.045,.048,accent,3,.785,4);
+  }
+ }else if(type.slice(0,7)==='pulseFX'){
   // Energy disturbance: an abstract shard of refracted light, no physical projectile parts.
-  const k=1-pose/8;
-  g.crystal(0,0,0,.056*k,.052*k,.48,aqua,3,.78,4);
+  const id=type.slice(8),accent=id==='scattergun'?[1.3,.51,.23]:id==='carbine'?[.78,.40,1.4]:id==='pistol'?[.32,1.31,.95]:aqua;
+  const k=1-pose/8,rad=id==='scattergun'?.095:.045,length=id==='scattergun'?.27:id==='carbine'?.58:.39;
+  g.crystal(0,0,0,rad*k,rad*k,length,accent,3,.78,4);
   for(let j=0;j<3;j++){
    const a=j*T/3+pose*.6;g.bar([cos(a)*.052,sin(a)*.052,.23],[cos(a)*.016,sin(a)*.016,-.52],.009,white,3,.002);
   }

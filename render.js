@@ -1,8 +1,8 @@
 /* NEON VEIL • phosphor renderer. Geometry -> small RGBA/depth FBO -> glyph screen.
    The atlas is an original hand-pixelled ramp, not a font or a downloaded texture.
    No per-glyph JS work. World sectors and model poses persist in GPU buffers. */
-import {Renderer as SoftwareRenderer} from './render-fallback.js?v=0.3.0';
-import {world,model,palette} from './render-mesh.js?v=0.3.0';
+import {Renderer as SoftwareRenderer} from './render-fallback.js?v=0.4.0';
+import {world,model,palette} from './render-mesh.js?v=0.4.0';
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),Q=['low','medium','high'];
 const VSC=`attribute vec3 aPos,aColor;attribute float aMat;
  uniform vec4 uObj;uniform float uAngle;uniform vec4 uCam;uniform vec4 uView;uniform float uPitch,uTool;uniform float uDissolve;
@@ -21,21 +21,30 @@ const FSC=`precision mediump float;varying vec3 vCol,vPos;varying float vMat,vDe
   if(threshold<vDiscard)discard;
   col=mix(col,uGlow,(1.-smoothstep(vDiscard,vDiscard+.19,threshold))*.78);
  }
- float fade=1./(1.+vDepth*.050+vDepth*vDepth*.0051);
+ float fade=1./(1.+vDepth*.047+vDepth*vDepth*.0056);
  if(vMat>.5&&vMat<1.5){vec2 uv=fract(vPos.xz);float d=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
- float seam=smoothstep(.009,.028,d); col*=mix(.37,1.,seam);
+ float seam=smoothstep(.010,.032,d); col*=mix(.30,1.,seam);
+ float pat=fract(floor(vPos.x*14.)*.618+floor(vPos.z*14.)*.371);
+ col*=.89+.14*pat;
+ float wear=step(.82,fract(vPos.x*2.3+vPos.z*.81))*step(.59,pat);col+=wear*.023;
  float line=1.-smoothstep(.012,.032,abs(uv.x-.18));float guide=step(.54,fract(vPos.z*.25));col+=uGlow*(line*guide*.11);
  }else if(vMat>1.5&&vMat<2.5){float s=fract(vPos.y*3.); col*=.80+.20*smoothstep(.00,.065,s);
   float stipple=fract(floor(vPos.x*17.)*.38+floor(vPos.y*37.)*.17+floor(vPos.z*17.)*.61);
   col*=.89+.13*stipple;
- }else if(vMat>4.5){float ripple=.5+.5*sin(vPos.x*14.+vPos.z*6.+uTime*2.2);col=mix(col,uGlow,.06+ripple*.18);}
+ }else if(vMat>5.5){float stagger=step(.5,fract(vPos.x*3.));
+ float slat=step(.69,fract(vPos.z*6.+stagger*.5));col*=.68+.33*slat;
+ }else if(vMat>4.5){float ripple=.5+.5*sin(vPos.x*14.+vPos.z*6.+uTime*2.2);col=mix(col,uGlow,.065+ripple*.22);}
  if(vMat>2.5&&vMat<3.5){col*=1.10;fade=max(.60,fade);} else{col+=vec3(.20,.56,.54)*vFlash/(1.+.45*vDepth*vDepth);}
  gl_FragColor=vec4(mix(uFog,col,fade),1.);}`;
 const VP=`attribute vec2 aQuad;varying vec2 vUV;void main(){gl_Position=vec4(aQuad,0.,1.);vUV=.5+.5*aQuad;}`;
 const FP=`precision mediump float;varying vec2 vUV;uniform sampler2D uScene,uAtlas;
  uniform vec2 uGrid;uniform vec3 uFog,uSky;uniform vec4 uFX;uniform float uAspect;
  float lum(vec3 c){return dot(c,vec3(.263,.611,.126));}
- vec3 sky(vec2 uv){float h=clamp((uv.y-uFX.z)*1.7,0.,1.);return mix(uFog*1.38,uSky,h);}
+ vec3 sky(vec2 uv){float h=clamp((uv.y-uFX.z)*1.7,0.,1.);
+ float haze=1.-smoothstep(0.,.38,abs(uv.y-uFX.z-.055));
+ float az=abs(fract((uv.x-.5)/max(uAspect,.8)+uFX.w+.5)-.5);
+ float beam=1.-smoothstep(.015,.22,az);
+ return mix(uFog*1.22,uSky,h)+uFog*(haze*.28+beam*haze*.21);}
  vec3 scene(vec2 uv){vec4 tex=texture2D(uScene,uv);return mix(sky(uv),tex.rgb,tex.a);}
  void main(){vec2 uv=vUV;vec2 cell=uv*uGrid,unit=1./uGrid,mid=(floor(cell)+.5)*unit;
  vec3 base=scene(mid),fine=scene(uv);float L=lum(base);
@@ -141,7 +150,7 @@ export class Renderer{
  if(front< -4.5||front>38||Math.abs(side)>Math.max(0,front)*slope+5.8)continue;this.bind(b);}
  for(const e of st.entities||[]){const opening=e.type==='door'&&e.alive===false&&Number.isFinite(e.openedAt)&&t>=e.openedAt&&t-e.openedAt<.55;const dying=e.anim==='dissolve'&&(e.dissolve||0)<1;if((e.alive===false&&!opening&&!dying)||!e.type)continue;const dx=e.x-p.x,dz=e.y-p.y,dep=dx*ca+dz*sa;
  if(dep<-.85||dep>24||Math.abs(dz*ca-dx*sa)>Math.max(0,dep)*slope+.86)continue;
- const type=e.type,foe=['shade','warden','brute','boss','drone'].includes(type),osc=foe||['core','beacon','hazard','cell','generator'].includes(type);
+ const type=e.type,modelId=type==='weapon'?'weapon:'+(e.weaponId||'pulse'):type,foe=['shade','warden','brute','boss','drone'].includes(type),osc=foe||['core','beacon','hazard','cell','generator','weapon','ammo'].includes(type);
  let mode=(e.active||e.used||e.open||(type==='exit'&&st.cores>=st.required))?1:0;if(foe&&e.flash>0)mode|=2;else if(foe&&e.charge>0)mode|=4;
  const phase=e.phase||0;let anim='walk',pose=osc?(Math.floor(t*3+phase*2)&7):0;
  if(foe){anim=e.anim||'idle';if(anim==='alert')anim=(e.moving||0)>.07?'walk':'idle';
@@ -152,7 +161,8 @@ export class Renderer{
  }
  // Local model faces -Z: orient information panels to the player, physical actors turn toward them.
  let yaw=foe&&Number.isFinite(e.facing)?e.facing+Math.PI*.5:Math.atan2(-dx,dz);if(type==='door'){const r=st.map[e.y|0],x=e.x|0;yaw=('#12345'.includes(r[x-1]||'!')||'#12345'.includes(r[x+1]||'!'))?0:Math.PI*.5;}
- const lift=opening?1.65*(1-Math.pow(1-clamp((t-e.openedAt)/.55,0,1),2)):type==='drone'?Math.sin(t*2.6+phase)*.057:0;this.prop(type,pose,opening?0:mode,stage,e.x,lift,e.y,yaw,1,anim,dying?clamp(e.dissolve||0,0,.999):0);
+ if(type==='weapon')yaw+=Math.sin(t*.8+phase)*.30;
+ const lift=opening?1.65*(1-Math.pow(1-clamp((t-e.openedAt)/.55,0,1),2)):type==='drone'?Math.sin(t*2.6+phase)*.057:0;this.prop(modelId,pose,opening?0:mode,stage,e.x,lift,e.y,yaw,1,anim,dying?clamp(e.dissolve||0,0,.999):0);
  if(st.waypoint===e){const my=type==='door'||type==='exit'?1.4:type==='generator'||type==='beacon'?.85:type==='crate'?.53:.81;this.prop('objective',0,0,stage,e.x,my+.033*Math.sin(t*2.8),e.y,yaw);}}
  // A separate transparent viewmodel canvas is shared by both rendering backends.
  // World impacts and expanding energy waves use real occlusion and a small pose atlas.
@@ -160,7 +170,7 @@ export class Renderer{
    const prog=clamp(ef.progress||0,0,1),pose=Math.round(prog*7),type=ef.type;
    if(type!=='pulse'&&type!=='wave'&&type!=='impact'&&type!=='dissolve')continue;
    if(!Number.isFinite(ef.x)||!Number.isFinite(ef.y))continue;
-   const kind=type==='pulse'?'pulseFX':type==='wave'?'waveFX':type==='dissolve'?'deathFX':'impactFX';
+   const kind=type==='pulse'?'pulseFX:'+(ef.weaponId||st.weaponId||'pulse'):type==='wave'?'waveFX':type==='dissolve'?'deathFX':'impactFX';
    const travel=type==='pulse'||type==='wave';
    const ax=(ef.tx??ef.x)-ef.x,az=(ef.ty??ef.y)-ef.y;
    const xx=travel?ef.x+ax*(.08+.91*prog):ef.x,zz=travel?ef.y+az*(.08+.91*prog):ef.y;
@@ -170,7 +180,7 @@ export class Renderer{
  gl.uniform1f(u.uDissolve,0);gl.depthRange(0,1);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.width,this.height);gl.disable(gl.DEPTH_TEST);gl.useProgram(this.pp.p);u=this.pp.u;
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);gl.uniform1i(u.uScene,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.at);gl.uniform1i(u.uAtlas,1);
- gl.uniform2f(u.uGrid,this.cols,this.rows);gl.uniform3fv(u.uFog,theme.fog);gl.uniform3fv(u.uSky,theme.sky);gl.uniform4f(u.uFX,fx,hit,.50-.5*Math.tan(pitch)*focal,0);gl.uniform1f(u.uAspect,aspect);
+ gl.uniform2f(u.uGrid,this.cols,this.rows);gl.uniform3fv(u.uFog,theme.fog);gl.uniform3fv(u.uSky,theme.sky);gl.uniform4f(u.uFX,fx,hit,.50-.5*Math.tan(pitch)*focal,((p.angle/TAU)%1+1)%1);gl.uniform1f(u.uAspect,aspect);
  gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);gl.bindBuffer(gl.ARRAY_BUFFER,this.quad.b);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);this.stats.drawCalls=this.calls+1;this.stats.poseBuffers=this.cache.size;
  }
 }
