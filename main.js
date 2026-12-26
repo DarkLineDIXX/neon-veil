@@ -1,7 +1,7 @@
-import { Game, WEAPONS } from './game.js?v=0.4.0';
-import { Renderer } from './render.js?v=0.4.0';
-import { GameAudio } from './audio.js?v=0.4.0';
-import { Viewmodel } from './viewmodel.js?v=0.4.0';
+import { Game, WEAPONS } from './game.js?v=0.5.0';
+import { Renderer } from './render.js?v=0.5.0';
+import { GameAudio } from './audio.js?v=0.5.0';
+import { Viewmodel } from './viewmodel.js?v=0.5.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
@@ -10,8 +10,8 @@ const viewmodel = new Viewmodel($('viewmodel'));
 const keys = new Set();
 const input = {forward:0, strafe:0, turn:0};
 let moveX=0, moveY=0, look=0, pitch=0, last=0, previous='', muted=false;
-let pulsePointer=null, pulseHeld=false, feedbackUntil=0, feedback='', lastStage=0;
-let overlayElapsed=0;
+let sprintPointer=null, pulsePointer=null, pulseHeld=false, feedbackUntil=0, feedback='', lastStage=0;
+let overlayElapsed=0, hitchCount=0,lastP95=0;
 let accumulator=0, hudElapsed=0, frames=0, fpsTime=0, measuredFps=0, renderElapsed=0, rafSamples=[], firstFrame=true;
 let movePointer=null, lookPointer=null, lookX=0, lookY=0, dragPointer=null, mouseX=0, mouseY=0;
 const overlay=$('overlay'), canvas=$('screen'), body=document.body;
@@ -34,7 +34,7 @@ game.onEvent=(event,detail)=>{
   if(event==='pulse'&&!(feedback==='banish'&&game.time<feedbackUntil)){feedback=detail?.hit?'hit':'pulse';feedbackUntil=game.time+.19;}
   if(event==='banish'){feedback='banish';feedbackUntil=game.time+.28;}
   if(event==='blocked'||event==='dry'){feedback='blocked';feedbackUntil=game.time+.24;}
-  if(event==='start'||event==='stage'){feedback='';feedbackUntil=0;}
+  if(event==='start'||event==='stage'){feedback='';feedbackUntil=0;}if(event==='start'){hitchCount=0;lastP95=0;}
 };
 function soundToggle(){
   muted=!muted;storage.set('neon-veil-muted',muted?'1':'0');
@@ -56,7 +56,7 @@ if(volumeInput){volumeInput.value=volume;volumeInput.addEventListener('input',()
 applyQuality(quality);
 $('restartButton')?.addEventListener('click',()=>{clearInput();unlockAudio();game.restart()});
 function clearInput(){
-  keys.clear();pulseHeld=false;pulsePointer=null;moveX=moveY=look=pitch=accumulator=0;movePointer=lookPointer=dragPointer=null;
+  keys.clear();pulseHeld=false;pulsePointer=null;sprintPointer=null;moveX=moveY=look=pitch=accumulator=0;movePointer=lookPointer=dragPointer=null;
   const knob=$('moveKnob');
   knob?.style.setProperty('--move-x','0px');knob?.style.setProperty('--move-y','0px');
 }
@@ -69,7 +69,13 @@ function activeAction(action){
   unlockAudio();
   if(game.status==='playing') game[action]?.();
 }
-$('startButton')?.addEventListener('click',()=>{
+const startButton=$('startButton');
+if(viewmodel.ready && typeof viewmodel.ready.then==='function'){
+  startButton.disabled=true;
+  const unlock=()=>{startButton.disabled=false;setText('assetStatus','')};
+  setText('assetStatus','Загрузка моделей…');viewmodel.ready.then(ok=>{unlock();if(!ok)setText('assetStatus','Часть моделей недоступна')},unlock);
+}
+startButton?.addEventListener('click',()=>{
   unlockAudio();clearInput();
   if(game.status==='paused')game.resume();
   else if(game.status==='menu') game.start();
@@ -79,7 +85,7 @@ $('pauseButton')?.addEventListener('click',togglePause);
 $('fullscreenButton')?.addEventListener('click',async()=>{
   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}
 });
-for(const [id,action] of [['pulseButton','pulse'],['dashButton','dash'],['interactButton','interact'],['cycleButton','cycleWeapon'],['reloadButton','reload']]){
+for(const [id,action] of [['pulseButton','pulse'],['interactButton','interact'],['cycleButton','cycleWeapon'],['reloadButton','reload']]){
   const el=$(id);
   el?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
     if(action==='pulse'){pulsePointer=e.pointerId;try{el.setPointerCapture(e.pointerId)}catch{}}
@@ -88,19 +94,21 @@ for(const [id,action] of [['pulseButton','pulse'],['dashButton','dash'],['intera
   for(const name of ['pointerup','pointercancel','lostpointercapture'])el?.addEventListener(name,e=>{if(pulsePointer===e.pointerId)pulsePointer=null;});
   el?.addEventListener('click',e=>{if(e.detail===0)activeAction(action)});
 }
+const sprintButton=$('sprintButton');
+sprintButton?.addEventListener('pointerdown',e=>{if(game.status!=='playing')return;e.preventDefault();sprintPointer=e.pointerId;try{sprintButton.setPointerCapture(e.pointerId)}catch{}});
+for(const kind of ['pointerup','pointercancel','lostpointercapture'])sprintButton?.addEventListener(kind,e=>{if(sprintPointer===e.pointerId)sprintPointer=null;});
 document.addEventListener('keydown',e=>{
-  const controls=['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyR','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','Escape','KeyP'];
+  const controls=['Digit1','Digit2','Digit3','KeyQ','KeyR','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','Escape','KeyP'];
   if(controls.includes(e.code) && (game.status==='playing'||e.code==='Escape'))e.preventDefault();
   if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)togglePause();return}
   if(game.status!=='playing')return;
   keys.add(e.code);
   if(e.repeat)return;
   if(e.code==='Space')activeAction('pulse');
-  if(e.code==='ShiftLeft'||e.code==='ShiftRight')activeAction('dash');
   if(e.code==='KeyE')activeAction('interact');
   if(e.code==='KeyQ')activeAction('cycleWeapon');
   if(e.code==='KeyR')activeAction('reload');
-  if(/^Digit[1-4]$/.test(e.code))game.selectWeapon(['pulse','pistol','scattergun','carbine'][Number(e.code.slice(-1))-1]);
+  if(/^Digit[1-3]$/.test(e.code))game.selectWeapon(['pistol','scattergun','carbine'][Number(e.code.slice(-1))-1]);
 });
 document.addEventListener('keyup',e=>keys.delete(e.code));
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.status==='playing')togglePause()});
@@ -205,27 +213,28 @@ function showState(){
   $('threatReadout').dataset.danger=imminent?'attack':threat.length?'alert':'quiet';
 
   const ready=p.tool?.ready??(game.pulseCooldown<=0);
-  const toolState=p.tool?.state||'idle', id=game.weaponId||'pulse', arc=id==='pulse';
+  const toolState=p.tool?.state||'idle', id=game.weaponId||'pistol';
   const weapon=game.weapon||WEAPONS[id]||{};
-  const name=weapon.label||weapon.name||({pulse:'FIELD-ARC',pistol:'ПИСТОЛЕТ',scattergun:'ДРОБОВИК',carbine:'КАРАБИН'}[id]);
-  setText('activeWeapon',name);setText('ammoCount',arc?'∞':String(game.ammo??0));setText('ammoReserve',arc?'энергия':'/ '+(game.reserve??0));
-  setText('toolState',toolState==='reload'?'ПЕРЕЗАРЯДКА':!arc&&game.ammo===0?'R · НЕТ ПАТРОНОВ':arc&&p.energy<16?'НАКОПЛЕНИЕ':toolState==='interact'?'КОНТАКТ':toolState==='dash'?'СТАБИЛИЗАЦИЯ':ready?'ГОТОВ':'ВОССТАНОВЛЕНИЕ');
+  const name=weapon.label||weapon.name||({pistol:'ПИСТОЛЕТ',scattergun:'ДРОБОВИК',carbine:'КАРАБИН'}[id]);
+  setText('activeWeapon',name);setText('ammoCount',String(game.ammo??0));setText('ammoReserve','/ '+(game.reserve??0));
+  setText('toolState',toolState==='reload'?'ПЕРЕЗАРЯДКА':game.ammo===0?'НЕТ ПАТРОНОВ':toolState==='interact'?'КОНТАКТ':ready?'ГОТОВ':'ВОССТАНОВЛЕНИЕ');
   const slots=$('weaponSlots');
-  if(slots)for(const el of slots.querySelectorAll('[data-slot]')){const owned=el.dataset.slot==='pulse'||!!game.loadout?.[el.dataset.slot]?.owned;el.dataset.owned=String(owned);el.disabled=!owned;el.setAttribute('aria-pressed',String(el.dataset.slot===id));}
-  const rb=$('reloadButton');if(rb)rb.disabled=arc||toolState==='reload'||!(game.reserve>0);
+  if(slots)for(const el of slots.querySelectorAll('[data-slot]')){const owned=!!game.loadout?.[el.dataset.slot]?.owned;el.dataset.owned=String(owned);el.disabled=!owned;el.setAttribute('aria-pressed',String(el.dataset.slot===id));}
+  const rb=$('reloadButton');if(rb)rb.disabled=toolState==='reload'||!(game.reserve>0);
 
   $('toolReadout').dataset.ready=String(ready);
   if(lastStage!==game.stage){lastStage=game.stage;setText('districtName',game.stageName||'');}
   $('crosshair').dataset.feedback=game.time<feedbackUntil?feedback:'';
   $('crosshair').dataset.ready=String(ready);
-  $('hud').dataset.damage=String(p.hit>.1);$('hud').dataset.dash=String(p.dashing>0);
+  $('hud').dataset.damage=String(p.hit>.1);$('hud').dataset.sprint=String(!!p.sprinting);$('hud').dataset.exhausted=String(!!p.sprintBlocked);
+  sprintButton?.classList.toggle('active',!!p.sprinting);sprintButton?.setAttribute('aria-pressed',String(!!p.sprinting));
   $('pulseButton')?.classList.toggle('unready',!ready);
   $('interactButton')?.classList.toggle('active',!!game.prompt);
 
   setText('stage',String(game.stage??1).padStart(2,'0')+'/'+String(game.totalStages||3).padStart(2,'0'));setText('score',String(game.score??0).padStart(5,'0'));
   setText('objective',game.objective||'');setText('message',game.message||'');setText('prompt',game.prompt||'');
   setText('questDetails',game.questDetails||game.stageName||'');setVisible($('restartButton'),game.status==='paused');
-  setText('fps',measuredFps||'—');setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));drawRadar();
+  setText('fps',measuredFps||'—');setText('perfSummary',measuredFps?measuredFps+' FPS · p95 '+lastP95+' мс · задержки >50 мс: '+hitchCount:'');setText('renderMode',[renderer.stats?.backend||renderer.mode||quality,renderer.stats?.quality].filter(Boolean).join(' · '));drawRadar();
 }
 // Independent fixed-step simulation; rendering and HUD are decoupled.
 const STEP=1/60;
@@ -237,11 +246,12 @@ function update(now){
     input.forward=clamp((keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+moveY,-1,1);
     input.strafe=clamp((keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+moveX,-1,1);
     input.turn=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);
+    input.sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||sprintPointer!==null;
     accumulator=Math.min(accumulator+dt,STEP*5);
     let n=0;
     while(accumulator>=STEP && n++<5){
       input.look=look;input.pitch=pitch;look=pitch=0;game.tick(STEP,input);
-      if((keys.has('Space')||pulseHeld||pulsePointer!==null)&&game.pulseCooldown<=0&&game.reloadTime<=0&&game.player.tool?.state!=='reload'&&(game.player.tool?.ready||(game.weaponId!=='pulse'&&game.ammo===0&&game.reserve>0)))game.pulse();
+      if((keys.has('Space')||pulseHeld||pulsePointer!==null)&&game.pulseCooldown<=0&&game.reloadTime<=0&&game.player.tool?.state!=='reload'&&(game.player.tool?.ready||(game.ammo===0&&game.reserve>0)))game.pulse();
       accumulator-=STEP;
     }
   }else accumulator=0;
@@ -251,10 +261,11 @@ function update(now){
   if(game.map&&game.player&&(playing||firstFrame||renderElapsed>=1/15)){
     const frameDt=Math.min(.14,renderElapsed);renderer.draw(game,frameDt);
     overlayElapsed+=frameDt;
-    if(renderer.stats?.backend!=='Canvas 2D'||overlayElapsed>=1/30||firstFrame){viewmodel.draw(game,Math.min(.14,overlayElapsed));overlayElapsed=0;}
+    if(renderer.stats?.backend!=='Canvas 2D'||overlayElapsed>=1/(quality==='low'?24:30)||firstFrame){viewmodel.draw(game,Math.min(.14,overlayElapsed));overlayElapsed=0;}
     renderElapsed=0;firstFrame=false;
   }
-  if(playing&&elapsed>0&&elapsed<.5){frames++;fpsTime+=elapsed;rafSamples.push(elapsed);if(fpsTime>=1){measuredFps=Math.round(frames/fpsTime);frames=fpsTime=0;const sorted=rafSamples.sort((a,b)=>a-b);document.body.dataset.fps=String(measuredFps);document.body.dataset.p95Ms=String(Math.round((sorted[Math.floor((sorted.length-1)*.95)]||0)*1000));rafSamples=[];}}
+  if(playing&&elapsed>.05)hitchCount++;
+  if(playing&&elapsed>0&&elapsed<.5){frames++;fpsTime+=elapsed;rafSamples.push(elapsed);if(fpsTime>=1){measuredFps=Math.round(frames/fpsTime);frames=fpsTime=0;const sorted=rafSamples.sort((a,b)=>a-b);document.body.dataset.fps=String(measuredFps);lastP95=Math.round((sorted[Math.floor((sorted.length-1)*.95)]||0)*1000);document.body.dataset.p95Ms=String(lastP95);rafSamples=[];}}
   else if(!playing){frames=fpsTime=0;rafSamples=[];}
   hudElapsed+=dt;
   if(previous!==game.status||hudElapsed>=.10){showState();hudElapsed=0;}

@@ -2,9 +2,9 @@
    No assets or dependencies. Static scene uploaded only when the tilemap changes. */
 const T=Math.PI*2, sin=Math.sin, cos=Math.cos;
 export const palettes=[
-  {wall:[.24,.39,.43], trim:[.12,.23,.27], str:[.48,.54,.53], lamp:[.28,1.12,1.09], sign:[1.28,.55,.21], fog:[.073,.115,.143], sky:[.028,.043,.081]},
-  {wall:[.39,.32,.27], trim:[.23,.18,.22], str:[.60,.50,.39], lamp:[1.33,.67,.22], sign:[.43,1.23,.81], fog:[.18,.124,.129], sky:[.056,.039,.080]},
-  {wall:[.31,.29,.42], trim:[.19,.16,.28], str:[.52,.48,.62], lamp:[.88,.36,1.24], sign:[.28,1.22,1.17], fog:[.136,.097,.192], sky:[.053,.035,.093]}
+  {wall:[.25,.35,.40], trim:[.085,.14,.19], str:[.49,.53,.55], lamp:[.28,1.12,1.09], sign:[1.28,.55,.21], fog:[.056,.115,.156], sky:[.021,.038,.079]},
+  {wall:[.40,.30,.235], trim:[.15,.12,.14], str:[.62,.51,.40], lamp:[1.33,.67,.22], sign:[.43,1.23,.81], fog:[.135,.092,.081], sky:[.038,.035,.055]},
+  {wall:[.34,.32,.42], trim:[.10,.10,.17], str:[.59,.57,.66], lamp:[.88,.36,1.24], sign:[.28,1.22,1.17], fog:[.15,.095,.171], sky:[.050,.036,.096]}
 ];
 export const palette=s=>palettes[(Math.max(1,s||1)-1)%palettes.length];
 const col=(v,k)=>[v[0]*k,v[1]*k,v[2]*k];
@@ -40,11 +40,11 @@ export class Mesh{
 const isWall=c=>!!c && '#12345D'.includes(c);
 export function world(map,stage){
  const g=new Mesh(65536),p=palette(stage),H=map.length,W=map[0].length;
- const floors=col(p.str,.60), shaft=col(p.trim,.85);
+ const floors=col(p.str,.53), shaft=col(p.trim,.85);
  for(let z=0;z<H;z++)for(let x=0;x<W;x++){const ch=map[z][x],v=hash(x,z),solid=isWall(ch);
-  if(!solid){const tile=ch==='~'?[.10,.31,.29]:ch==='='?[.40,.33,.25]:col(floors,.82+.24*v);
+  if(!solid){const tile=ch==='~'?[.071,.22,.22]:ch==='='?(stage===1?[.26,.252,.244]:stage===3?[.38,.345,.33]:[.30,.27,.23]):col(floors,.73+.34*v);
     g.face([x,0,z],[x,0,z+1],[x+1,0,z+1],[x+1,0,z],tile,ch==='~'?5:ch==='='&&stage===3?6:1);
-    if(ch==='='&&stage===1){for(let k=0;k<2;k++){g.box(x+.25+k*.5,.016,z+.5,.09,.026,.86,shaft);}for(const k of [.17,.83])g.box(x+.50,.040,z+k,1.01,.034,.042,p.str);}
+    if(ch==='='&&stage===1){for(let k=0;k<2;k++){g.box(x+.25+k*.5,.016,z+.5,.075,.026,.86,shaft);g.box(x+.25+k*.5,.036,z+.5,.024,.015,.87,p.str,7);}for(const k of [.17,.83])g.box(x+.50,.040,z+k,1.01,.034,.042,p.str);}
     else if(ch==='='){for(let j=0;j<4;j++){const k=j*.25;g.face([x+k,.006,z],[x+k,.006,z+1],[x+k+.035,.006,z+1],[x+k+.035,.006,z],shaft);}}
     if((x+3*z)%11===0){g.box(x+.50,.011,z+.50,.48,.012,.34,shaft);for(let k=0;k<4;k++)g.box(x+.34+k*.10,.021,z+.5,.037,.008,.28,floors);}
     continue;
@@ -62,10 +62,10 @@ export function world(map,stage){
    if(stage===1&&ch==='4'){
     // The two grounded tram cars use existing collision boxes: punched window bands,
     // enameled side skirts and recessed wheels rather than extra invisible barriers.
-    const paint=[.49,.26,.20];g.box(0,.39,-.011,.999,.47,.026,paint,2);
+    const paint=[.48,.205,.125];g.box(0,.39,-.011,.999,.47,.026,paint,2);
     g.box(0,.92,-.015,.99,.07,.035,col(p.str,.96));g.box(0,.51,-.033,1,.034,.037,p.sign,3);
     for(let j=0;j<2;j++){g.box(-.24+j*.49,.733,-.028,.403,.28,.038,black);
-     g.box(-.24+j*.49,.749,-.048,.339,.205,.016,[.17,.40,.44]);g.box(-.24+j*.49,.786,-.06,.339,.019,.012,p.lamp,3);}
+     g.box(-.24+j*.49,.749,-.048,.339,.205,.016,[.15,.285,.34],8);g.box(-.24+j*.49,.62,-.062,.339,.014,.012,p.trim);g.box(-.24+j*.49,.786,-.06,.339,.019,.012,p.lamp,3);}
     if((x+z)%2===0){g.box(-.26,.115,-.025,.28,.185,.07,black);g.box(-.26,.11,-.062,.095,.083,.015,p.str);}
     continue;
    }
@@ -124,6 +124,32 @@ export function world(map,stage){
   for(let j=0;j<3;j++){const x=W-2.3,z=H-2.1-j*1.21;g.bar([x,1.84,z],[x,3.7+j*.25,z],.032,p.str);
    g.box(x,3.7+j*.25,z,.10,.08,.10,p.sign,3);}
  }
+ // Suspended industrial infrastructure: underside of workshop roofs, bundled cables,
+ // catwalk fascia and light fixtures. Geometry stays above head clearance.
+ if(stage===1){
+   for(let z=2;z<H-2;z+=H-5)for(let x=2;x<W-2;x+=3){
+     if(!isWall(map[z][x]))continue;
+     g.box(x+.5,2.03,z+.5,1.0,.10,.12,p.str);g.bar([x+.12,1.56,z+.5],[x+.12,2.24,z+.5],.045,p.trim);
+     g.bar([x+.12,2.19,z+.5],[x+2.30,2.19,z+.5],.022,p.str);
+   }
+ }else if(stage===2){
+   // Roof slabs cover only outer service wings, preserving the large pump-bay silhouette.
+   for(let z=2;z<H-2;z+=4)for(let x=1;x<W-1;x+=3){
+    if(x>5&&x<W-6)continue;
+    g.box(x+1.4,2.84,z+1.,2.94,.085,3.70,p.trim,2);
+    g.box(x+1.4,2.78,z+1.,2.94,.07,.095,p.str);
+    g.box(x+1.4,2.72,z+1.,.57,.045,.12,p.sign,3);
+   }
+   for(let i=0;i<3;i++){const zz=5.15+i*.22;
+     g.bar([1,2.56,zz],[W-1,2.56,zz],.034,p.str,0,.034,5);
+   }
+ }else{
+   // Maintenance gantry silhouetted against the lower parapets of the exposed roof.
+   for(const zz of [2.4,H-2.4]){
+    g.bar([1,3.05,zz],[W-1,3.05,zz],.038,p.str);g.bar([1,3.21,zz],[W-1,3.21,zz],.025,p.trim);
+    for(let x=1;x<W-2;x+=3){g.bar([x,3.05,zz],[x+.75,3.21,zz],.021,p.str);g.box(x,3.25,zz,.05,.06,.05,p.sign,3);}
+   }
+ }
  // Larger architectural accents: silhouette stair-stepped roofs, supports, safety bands.
  // Keep walking areas clear: these are placed only over solid floorplan footprints.
  for(let z=1;z<H-1;z++)for(let x=1;x<W-1;x++){
@@ -174,6 +200,23 @@ export function world(map,stage){
     if(side%2===0)g.box(x,yy,z+(side===0?1:-1)*(d*.5+.005),w*.68,.045,.018,p.lamp,3);
     else g.box(x+(side===3?1:-1)*(w*.5+.005),yy,z,.018,.045,d*.72,p.lamp,3);}
   }}
+ // The distant city layer is eight inexpensive silhouettes per side, behind the
+ // near skyline. Distinct stepped silhouettes and indus stacks create depth parallax.
+ for(let side=0;side<4;side++){const N=side%2?H:W;
+  for(let j=-1;j<N+1;j+=5){
+    const a=hash(j+12,side+74),b=hash(j+2,side+34);
+    const x=side===1?W+11+b*4:side===3?-11-b*4:j+1.4,z=side===0?-11-b*4:side===2?H+11+b*4:j+1.4;
+    const h=4.5+a*5.8,w=1.9+b*1.8,d=2.2+a;
+    const c=col(p.sky,1.35+a*.60);
+    g.box(x,h*.5,z,w,h,d,c,2);g.box(x,h+.21,z,w*.64,.42,d*.75,col(c,1.3));
+    if(a>.48){g.bar([x,h+.42,z],[x,h+1.17,z],.045,col(c,1.9));g.box(x,h+1.16,z,.066,.067,.066,p.sign,3);}
+    for(let n=0;n<3;n++){
+      const yy=h-.8-n*.63;
+      if(side%2===0)g.box(x,yy,z+(side===0?1:-1)*(d*.5+.018),w*.56,.024,.02,col(p.str,.43),7);
+      else g.box(x+(side===3?1:-1)*(w*.5+.018),yy,z,.02,.024,d*.56,col(p.str,.43),7);
+    }
+  }
+ }
  // Static local lighting: distribute the colors of visible fixtures to nearby
  // open tiles, with falloff and simple wall stops. Baked once into vertex RGB.
  const gw=W+4,gh=H+4,field=new Float32Array(gw*gh*3);
@@ -192,7 +235,15 @@ export function world(map,stage){
  for(let i=0;i<g.n;i+=7){
    if(g.v[i+6]===3)continue;
    const x=g.v[i]-.5,y=g.v[i+1],z=g.v[i+2]-.5,ix=Math.floor(x),iz=Math.floor(z),ax=x-ix,az=z-iz;
-   const lower=.79+.21*Math.min(1,Math.max(0,y*1.35)),strength=1/(1+Math.max(0,y-.6)*.5);
+   const mx=Math.floor(g.v[i]),mz=Math.floor(g.v[i+2]),dx=g.v[i]-mx,dz=g.v[i+2]-mz;
+   let oc=0;
+   if(y<.26&&mx>=0&&mx<W&&mz>=0&&mz<H){
+     if(isWall(map[mz]?.[mx-1]))oc=Math.max(oc,1-dx);
+     if(isWall(map[mz]?.[mx+1]))oc=Math.max(oc,dx);
+     if(isWall(map[mz-1]?.[mx]))oc=Math.max(oc,1-dz);
+     if(isWall(map[mz+1]?.[mx]))oc=Math.max(oc,dz);
+   }
+   const lower=(.74+.26*Math.min(1,Math.max(0,y*1.55)))*(1-oc*.18),strength=1/(1+Math.max(0,y-.6)*.5);
    for(let c=0;c<3;c++){
     const pool=(sample(ix,iz,c)*(1-ax)+sample(ix+1,iz,c)*ax)*(1-az)+(sample(ix,iz+1,c)*(1-ax)+sample(ix+1,iz+1,c)*ax)*az;
     g.v[i+3+c]=g.v[i+3+c]*lower+Math.min(.27,pool)*strength;
@@ -371,20 +422,6 @@ export function model(type,pose=0,mode=0,stage=1,anim='walk'){
  }else if(type==='objective'){
   // Tiny open signal chevrons float above the real object. Depth-tested, never through walls.
   for(const k of [-1,1]){g.bar([k*.095,.105,0],[0,0,0],.017,gold,3);g.bar([k*.068,.145,0],[0,.075,0],.009,white,3);}
- }else if(type==='scanner'){
-  // View-space tool: the fingers of a broken orrery hold a levitating lens.
-  const beam=!!mode,clr=beam?white:aqua;
-  g.bar([.15,-.20,.24],[.13,-.116,.39],.066,black,0,.055,7);
-  g.bar([.15,-.188,.266],[.133,-.14,.35],.064,steel,0,.055,7);
-  g.box(.134,-.131,.34,.058,.018,.059,p.trim);g.box(.134,-.12,.34,.038,.007,.036,clr,3);
-  for(let j=0;j<3;j++){const a=j*T/3+.4,x=.137+.070*cos(a),y=-.084+.057*sin(a);
-   g.bar([.140+.037*cos(a),-.145+.033*sin(a),.350],[x,y,.403],.016,steel,0,.011,5);
-   g.bar([x,y,.403],[.135+.062*cos(a),-.080+.056*sin(a),.439],.011,white,0,.008,4);}
-  g.ring(.135,-.080,.417,.072,.067,.007,[.53,.61,.65],0,.25,8,.018,2.5*Math.PI/2);
-  g.bar([.117,-.187,.275],[.111,-.136,.352],.009,[.34,.72,.77],0,.007);
-  g.bar([.170,-.184,.266],[.167,-.145,.329],.005,p.sign,3,.003);
-  g.crystal(.135,-.080,.42,.025,.034,.024,clr,3,step*.5);
-  if(beam){const end=[.024,-.005,1.1];g.bar([.135,-.08,.429],end,.012,aqua,3,.002,5);g.ring(end[0],end[1],end[2],.07,.07,.004,white,3,step,10);}
  }else{
   g.crystal(0,.32,0,.12,.22,.12,type==='cell'?gold:p.lamp,3,step*.25,4);
   g.box(0,.12,0,.18,.06,.18,steel);g.box(0,.51,0,.15,.04,.15,steel);

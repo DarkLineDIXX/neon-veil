@@ -56,7 +56,7 @@ function makeNoise(ctx, seconds, colour, seed) {
 
 // One-shot recordings synthesized in memory: detuned damped resonators,
 // mechanical impulses and broadband discharge. No external samples or music.
-const CUE_LENGTH = {discharge:.48, collapse:.69, servo:.32, heavy:.47, impact:.28, arc:.28, pistol:.29, scattergun:.61, carbine:.32, equip:.30, dry:.14};
+const CUE_LENGTH = {collapse:.69, servo:.32, heavy:.47, impact:.28, arc:.28, pistol:.17, scattergun:.70, carbine:.24, equip:.30, dry:.14, snap:.12, latch:.26, rattle:.33, heel:.23, grate:.29, splash:.32};
 function makeTransient(ctx, kind, seed) {
   const rate = Math.min(28000, ctx.sampleRate || 28000);
   const dur = CUE_LENGTH[kind] || .28;
@@ -72,32 +72,40 @@ function makeTransient(ctx, kind, seed) {
     const grit=white-lp, body=lp*2.3, sub=low*5;
     const crack=(grit*.58+(white-prev)*.14); prev=white;
     let y=0;
-    if (kind==='discharge') {
-      // Near contact, dense sub transient, jagged electrical arc and room tail.
-      y += click(t,0,.011)*(crack*.79+body*.28);
-      y += click(t,.003,.074)*(body*.7+sub*.32);
-      y += ring(t,.001,64,.075)*.34+ring(t,.002,93,.058)*.20;
-      y += click(t,.017,.11)*crack*(.14 + .085*Math.sin(TAU*51*t));
-      y += ring(t,.0,339,.041)*.074+ring(t,.008,527,.028)*.05;
-      y += (click(t,.053,.12)*body*.13+click(t,.13,.08)*grit*.07);
-    } else if (kind==='pistol') {
-      // Compact arcade report: sharp transient, brief tight mid-bass and slap.
-      y+=click(t,0,.008)*(crack*.98+body*.47);
-      y+=click(t,.003,.039)*(body*.40+sub*.25)+ring(t,0,151,.032)*.22;
-      y+=ring(t,.01,393,.019)*.13+click(t,.068,.038)*(body*.22+grit*.13);
+    if (kind==='pistol') {
+      // Short, dry, bright contact with almost no sustain.
+      y+=click(t,0,.007)*(crack*1.24+body*.20);
+      y+=ring(t,.0,205,.016)*.27+ring(t,.004,911,.008)*.13;
+      y+=click(t,.004,.023)*body*.34;
+      y+=click(t,.048,.013)*crack*.22;
     } else if (kind==='scattergun') {
-      // Wide, rough low-frequency burst and a heavier distant environmental tail.
-      y+=click(t,0,.021)*(crack*.60+body*.68);
-      y+=click(t,.003,.125)*sub*.70+ring(t,0,58,.096)*.4;
-      y+=click(t,.011,.075)*grit*.27+ring(t,.007,119,.051)*.15;
-      y+=click(t,.066,.071)*(body*.21+grit*.13);
-      y+=click(t,.16,.093)*body*.18+ring(t,.17,102,.066)*.07;
+      // Big low broad rumble, rough envelope and a long pressure tail.
+      const rough=.71+.29*Math.sin(TAU*34*t+white*.8);
+      y+=click(t,0,.024)*(crack*.20+body*.66);
+      y+=click(t,.002,.15)*(sub*.93+body*.25)*rough;
+      y+=ring(t,.001,51,.124)*.76+ring(t,.008,82,.093)*.44;
+      y+=click(t,.018,.11)*grit*.11;
+      y+=click(t,.104,.15)*sub*.34+ring(t,.17,101,.086)*.12;
+      y+=click(t,.23,.12)*body*.16;
     } else if (kind==='carbine') {
-      // Staccato, darker electronic arcade crack; shorter tail for repeat cues.
-      y+=click(t,0,.005)*(crack*.93+body*.40);
-      y+=click(t,.002,.059)*(body*.55+sub*.39)+ring(t,.001,96,.044)*.31;
-      y+=click(t,.022,.023)*grit*.18+ring(t,.010,226,.026)*.12;
-      y+=click(t,.088,.037)*body*.20;
+      // Dark, emphatic rhythmic edge with a short clipped mid-body.
+      y+=click(t,0,.008)*(crack*.55+body*.81);
+      y+=ring(t,.002,111,.039)*.36+ring(t,.006,330,.017)*.29;
+      y+=click(t,.011,.037)*body*.68;
+      y+=click(t,.019,.023)*grit*.29;
+      y+=ring(t,.058,175,.022)*.19+click(t,.055,.014)*body*.24;
+    } else if(kind==='heel'||kind==='grate'||kind==='splash'){
+      y+=click(t,0,.040)*(body*.73+sub*.40);
+      y+=ring(t,.001,kind==='grate'?150:88,.041)*.37;
+      if(kind==='heel') y+=click(t,.022,.047)*grit*.31+click(t,.060,.033)*body*.23;
+      if(kind==='grate') y+=ring(t,.006,461,.064)*.24+ring(t,.011,701,.052)*.10+click(t,.034,.03)*crack*.32;
+      if(kind==='splash') y+=click(t,.009,.103)*grit*.32+click(t,.065,.04)*crack*.34+click(t,.14,.025)*grit*.13;
+    } else if(kind==='snap'||kind==='latch'||kind==='rattle'){
+      // Distinct abstract equipment confirmations, not a model of an actual mechanism.
+      if(kind==='snap')y+=click(t,0,.008)*crack*.8+ring(t,0,620,.019)*.26;
+      if(kind==='latch')y+=click(t,0,.039)*body*.66+ring(t,.013,137,.051)*.44+
+        click(t,.083,.02)*crack*.36+ring(t,.09,418,.021)*.18;
+      if(kind==='rattle')for(const k of [0,.03,.048,.081,.15])y+=click(t,k,.012)*crack*.38+ring(t,k,228,.033)*.12;
     } else if (kind==='equip' || kind==='dry') {
       // Abstract UI contact: haptic-feeling ticks and a resonant hard casing.
       y+=click(t,0,.007)*crack*.34+ring(t,0,219,.030)*.12;
@@ -393,20 +401,24 @@ export class GameAudio {
   playStep(surface = '.', running = false) {
     const metal = surface === '=' || surface === 'metal' || surface === 'grate';
     const wet = surface === '~' || surface === 'wet' || surface === 'water';
-    const gain = running ? 1 : .76, pan = this.foot ? -.10 : .10;
-    const detune = this.random() * .24 + .88, sp = { gain, pan };
+    const gain = running ? 1 : .83, pan = this.foot ? -.17 : .17;
     this.foot ^= 1;
-    this.tone(sp, (metal ? 111 : 77) * detune, 46, .103, .095, { priority: 1 });
-    if (wet) {
-      this.burst(sp, 2700 * detune, 580, .20, .115, { q:.74, rate: detune });
-      this.burst(sp, 1050, 1850 * detune, .089, .042, { delay:.043, attack:.013 });
-    } else if (metal) {
-      this.burst(sp, 2180 * detune, 1150, .123, .14, { q:2.1, rate:detune });
-      this.tone(sp, 275 * detune, 238, .074, .026, { wave:'triangle', delay:.01 });
-    } else {
-      this.burst(sp, 1340 * detune, 340, .135, .13, { q:.8, colour:true, rate:detune });
-      this.burst(sp, 2735 * detune, 1070, .066, .028, { delay:.018 });
+    this.contact({ gain, pan }, wet?'splash':metal?'grate':'heel',running?.41:.31,
+      {rate:(running?1.08:1)*(.93+this.random()*.15),priority:1});
+  }
+  enclosed(state) {
+    const p=state && state.player, map=state && state.map;
+    if(!p || !Array.isArray(map))return state && state.stage===2;
+    // Pump station is covered; elsewhere look for nearby three-sided shelter.
+    if(state.stage===2)return true;
+    let hits=0;
+    for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+      for(let d=.6;d<3.1;d+=.75) {
+        const row=map[Math.floor(p.y+dy*d)], tile=row && row[Math.floor(p.x+dx*d)];
+        if(tile && '#12345D'.includes(tile)){hits++;break;}
+      }
     }
+    return hits>=3 && state.stage!==3;
   }
 
   event(name, detail, state) {
@@ -439,21 +451,22 @@ export class GameAudio {
       case 'step':
         this.explicitSteps = true;
         this.steps = 0;
-        this.playStep(detail && (detail.surface || detail.tile), detail && (detail.running || detail.sprint));
-        break;
-      case 'coil-charge': case 'weapon-charge': case 'tool-charge':
-        this.contact(self,'servo',.34,priority);
-        this.burst(self, 680, 850, .19, .09, {colour:true, attack:.035, ...priority});
+        this.playStep(detail && (detail.surface || detail.tile), Boolean(detail && (detail.running || detail.sprint) || state && state.player && state.player.sprinting));
         break;
       case 'pulse': case 'fire': case 'discharge': {
-        const id=detail && detail.weaponId || state && state.weaponId || 'pulse';
-        const sample=['pistol','scattergun','carbine'].includes(id)?id:'discharge';
-        const gain=sample==='scattergun'?.96:sample==='carbine'?.70:sample==='pistol'?.84:.91;
-        this.contact(self,sample,gain,{priority:4});
-        if(sample==='discharge')this.contact({gain:.68,pan:.17},'servo',.28,{delay:.16,...game});
+        const id=detail && detail.weaponId || state && state.weaponId;
+        const sample=['pistol','scattergun','carbine'].includes(id)?id:'pistol';
+        const gain=sample==='scattergun'?1:sample==='carbine'?.69:.85;
+        this.contact(self,sample,gain,{priority:4,rate:.98+this.random()*.04});
+        // Cheap short stereo reflections only. Open roofs/streets get a much
+        // weaker, less enclosed tail; no convolution, no additional buffers.
+        const indoor=this.enclosed(state);
+        this.contact({gain:1,pan:sample==='scattergun'?-.69:-.46},sample,
+          indoor?.25:.085,{delay:indoor?.045:.105, rate:indoor?.86:.72, filter:'lowpass',from:indoor?1700:850,priority:2});
+        if(indoor && sample==='scattergun')this.contact({gain:1,pan:.65},'heavy',.16,{delay:.123,priority:2});
         if(detail && !detail.hit && Number.isFinite(detail.tx) && Number.isFinite(detail.ty) &&
           Math.hypot(detail.tx-detail.x,detail.ty-detail.y)<7.5){
-          this.contact(this.spatial({x:detail.tx,y:detail.ty},state),'arc',.37,{delay:.035,...game});
+          this.contact(this.spatial({x:detail.tx,y:detail.ty},state),'arc',.25,{delay:.047,...game});
         }
         break;
       }
@@ -468,19 +481,32 @@ export class GameAudio {
       case 'reload': {
         if(!rare(.16)) break;
         const id=detail && detail.weaponId;
-        this.contact(self,'equip',.56,{rate:id==='scattergun'?.76:id==='pistol'?1.25:1,...priority});
-        this.contact({gain:.68,pan:.12},'servo',.22,{delay:.17,...game});
+        // Abstract, characterful equipment UI sound sequences keyed to the
+        // existing game event only; no representation of real operation.
+        if(id==='scattergun') {
+          this.contact(self,'latch',.67,{rate:.82,...priority});
+          this.contact({gain:.81,pan:-.19},'rattle',.44,{delay:.28,...game});
+        } else if(id==='carbine'){
+          this.contact(self,'rattle',.47,{rate:1.16,...priority});
+          this.contact({gain:.67,pan:.15},'latch',.43,{delay:.20,rate:1.2,...game});
+        } else {
+          this.contact(self,'snap',.55,{...priority});
+          this.contact({gain:.86,pan:.13},'snap',.48,{delay:.23,rate:.83,...game});
+        }
         break;
       }
       case 'reload-complete':
-        this.contact(self,'equip',.37,{rate:1.44,...priority});
+        this.contact(self,detail && detail.weaponId==='scattergun'?'latch':'snap',.48,{...priority});
         break;
       case 'dry':
         if(!rare(.12)) break;
-        this.contact(self,'dry',.37,{rate:1.11,...priority});
+        this.contact(self,'dry',.44,{rate:1.11,...priority});
         break;
-      case 'recover': case 'coil-recover': case 'weapon-recover': case 'tool-ready':
-        this.contact(self,'servo',.19,{rate:1.17,...game});
+      case 'sprint-start':
+        this.burst(self,940,470,.27,.18,{colour:true,attack:.043,...game});
+        break;
+      case 'sprint-stop':
+        this.burst(self,620,270,.23,detail && detail.exhausted?.27:.10,{colour:true,attack:.051,...game});
         break;
       case 'impact': case 'enemy-hit': case 'stagger': case 'enemy-stagger': 
         this.contact(spatial, detail && ['warden','boss','brute'].includes(detail.type)?'heavy':'impact',.82,priority);
@@ -558,7 +584,7 @@ export class GameAudio {
           this.contact(spatial,'heavy',alert?.38:.9,{rate:.84,...priority});
           this.burst(spatial,280,91,.39,.24,{colour:true, ...priority});
         } else {
-          this.contact(spatial,alert?'servo':'discharge',alert?.47:.77,{rate:.83,...priority});
+          this.contact(spatial,alert?'servo':'heavy',alert?.47:.77,{rate:.83,...priority});
           if(kind==='boss')this.contact(spatial,'heavy',.41,{delay:.10,...game});
         }
         break;
@@ -640,8 +666,8 @@ export class GameAudio {
     const pos = machine ? this.spatial(machine, state) : { gain: 0, pan:0 };
     this.low.filter.frequency.setTargetAtTime(env.rumble + pos.gain * 96, t, .40);
     this.high.filter.frequency.setTargetAtTime(env.air + pos.gain * 302, t, .34);
-    this.low.gain.gain.setTargetAtTime(env.bed + pos.gain * .19, t, .34);
-    this.high.gain.gain.setTargetAtTime(env.hiss + pos.gain * .088, t, .32);
+    this.low.gain.gain.setTargetAtTime(env.bed * 1.23 + pos.gain * .24, t, .34);
+    this.high.gain.gain.setTargetAtTime(env.hiss * 1.42 + pos.gain * .11, t, .32);
     if (this.high.panner) this.high.panner.pan.setTargetAtTime(pos.pan * .72 + .10, t, .24);
     if (t >= this.ambientAt) {
       this.ambientAt = t + env.incident + this.random() * 5.8;

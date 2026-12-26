@@ -7,14 +7,13 @@ const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
 const solid='#12345D';
 const obj=(type,x,y,label='',id='')=>({type,x:x+.5,y:y+.5,label,id});
 export const WEAPONS=Object.freeze({
- pulse:{id:'pulse',name:'Импульс',mag:null,damage:56,range:7.6,delay:.38,spread:.13,targets:2,reload:0,description:'Бесконечный аварийный инструмент'},
  pistol:{id:'pistol',name:'VEIL-9',mag:10,damage:38,range:9,delay:.24,spread:.09,targets:1,reload:1.05,description:'Лёгкое, точное игровое оружие'},
  scattergun:{id:'scattergun',name:'FROST-12',mag:5,damage:82,range:5.6,delay:.66,spread:.38,targets:3,reload:1.5,description:'Широкий сектор, ближняя дистанция'},
  carbine:{id:'carbine',name:'ARC-4',mag:20,damage:29,range:10,delay:.15,spread:.085,targets:1,reload:1.35,description:'Быстрые последовательные импульсы'}
 });
 const arm=(id,x,y)=>({...obj('weapon',x,y,WEAPONS[id].name),weaponId:id});
 const ammo=(id,x,y,amount)=>({...obj('ammo',x,y,'Запас '+WEAPONS[id].name),weaponId:id,amount});
-const initialLoadout=()=>Object.fromEntries(Object.keys(WEAPONS).map(id=>[id,{owned:id==='pulse'||id==='pistol',ammo:id==='pistol'?8:0,reserve:id==='pistol'?12:0}]));
+const initialLoadout=()=>Object.fromEntries(Object.keys(WEAPONS).map(id=>[id,{owned:id==='pistol',ammo:id==='pistol'?10:0,reserve:id==='pistol'?30:0}]));
 
 function district(name,briefing,w,h,spawn,shapes,items) {
   const a=Array.from({length:h},(_,y)=>Array.from({length:w},(_,x)=>x===0||y===0||x===w-1||y===h-1?'#':'.'));
@@ -27,7 +26,7 @@ export const LEVELS=[
     [1,7,22,1,'='],[1,8,22,1,'='],[3,2,4,2,'1'],[10,2,3,3,'4'],[3,11,4,2,'1'],[9,10,4,2,'4'],
     [17,1,1,13,'1'],[20,2,2,3,'3'],[20,11,2,2,'3']
   ],[obj('terminal',13,7,'Пульт грузовых ворот','crank'),obj('door',17,7,'Грузовые ворота'),obj('exit',21,7,'Лифт в насосную'),
-    obj('log',4,5,'Билет диспетчера'),obj('crate',8,6,'Ящик с резервом'),obj('med',14,11,'Аптечка'),arm('pistol',6,7),ammo('pistol',11,7,30),obj('med',19,9,'Аптечка'),
+    obj('log',4,5,'Билет диспетчера'),obj('crate',8,6,'Ящик с резервом'),obj('med',14,11,'Аптечка'),arm('pistol',6,7),ammo('pistol',11,7,40),obj('med',19,9,'Аптечка'),
     obj('shade',15,3),obj('shade',12,12),obj('drone',16,5),obj('warden',19,4),obj('drone',20,8)]),
   district('Насосная № 6','Рабочий дрон за переборкой. Достаньте плавкий ключ из аварийного шкафа.',22,17,[2,3],[
     [2,6,17,3,'~'],[8,6,2,3,'='],[15,6,2,3,'='],[1,10,20,1,'2'],[5,2,2,3,'2'],[11,2,2,2,'2'],
@@ -36,14 +35,14 @@ export const LEVELS=[
     obj('door',9,10,'Переборка'),obj('loot',8,13,'Ремонтный дрон ИВА','rescue'),obj('exit',18,14,'Технический подъёмник'),
     obj('log',2,5,'Вахтенный журнал'),arm('scattergun',4,3),ammo('scattergun',10,5,18),ammo('pistol',17,4,20),ammo('scattergun',14,14,12),
     obj('warden',14,7),obj('shade',14,4),obj('drone',18,9),obj('shade',5,14),obj('brute',17,13),obj('drone',18,15),
-    obj('cell',9,8,'Ячейка'),obj('med',10,12,'Аптечка'),obj('med',17,14,'Аптечка')]),
+    ammo('scattergun',9,8,12),obj('med',10,12,'Аптечка'),obj('med',17,14,'Аптечка')]),
   district('Реактор рассвета','Крыша открыта ветру. Установите спасённого дрона на маяк, чтобы вызвать кабину.',25,19,[3,9],[
     [2,8,21,3,'='],[1,3,23,1,'~'],[1,15,23,1,'~'],[5,3,2,1,'='],[18,15,2,1,'='],
     [7,5,3,2,'5'],[15,5,3,2,'5'],[7,12,3,2,'5'],[15,12,3,2,'5'],[12,7,1,1,'5'],[12,11,1,1,'5'],
     [21,1,1,17,'3']
   ],[obj('beacon',12,9,'Крыша: аварийный маяк','beacon'),obj('switch',17,9,'Резервная линия','boost'),obj('door',21,9,'Люк кабины'),
     obj('exit',23,9,'Эвакуационная кабина'),obj('log',5,6,'Последняя смена'),obj('med',18,11,'Аптечка'),
-    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),arm('carbine',5,9),ammo('carbine',11,9,50),ammo('carbine',18,9,40),ammo('scattergun',10,10,10),
+    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),arm('carbine',5,9),ammo('carbine',11,9,70),ammo('carbine',18,9,40),ammo('scattergun',10,10,10),
     obj('med',10,6,'Аптечка'),obj('med',20,10,'Аптечка'),
     obj('boss',18,5),obj('drone',15,14),obj('warden',12,5),obj('brute',16,10),obj('shade',11,13),obj('drone',20,6),obj('shade',20,13),obj('warden',23,12)])
 ];
@@ -120,7 +119,7 @@ export class Game {
     this.map = map; this.entities = entities;
     this.player = {
       ...spawn, pitch:0, angle:0, hp:carry ? Math.min(100,carry.hp+24) : 100,
-      energy:100, flash:0, hit:0, moving:0, dashing:0,turn:0,strafe:0,stride:0,
+      energy:100,flash:0,hit:0,moving:0,dashing:0,sprinting:false,sprintBlocked:false,turn:0,strafe:0,stride:0,
       tool:{state:'idle',t:0,progress:1,kick:0,charge:1,heat:0,ready:true,contact:0},
     };
     if(!carry||!this.loadout){this.loadout=initialLoadout();this.weaponId='pistol';}
@@ -132,8 +131,7 @@ export class Game {
     this.actors=entities.filter(e=>this.isHostile(e));
     this.interactives=entities.filter(e=>actionNames[e.type]);
     this.viewRevision=0; this.effects=[];
-    this.stageTime = 0; this.pulseCooldown = 0; this.dashCooldown = 0;
-    this.dashVector = [0,0]; this.energyDelay = 0;
+    this.stageTime=0;this.pulseCooldown=0;
     this.flowKey = -1; this.flow = null;
     this.near = null; this.prompt = '';
     this.notify(briefing, 5.5);
@@ -227,8 +225,8 @@ export class Game {
       this.hasFuse=true;this.completeBeat(e,'Ключ в руках. Насос стоит за каналом, справа от мостков.');
     }else {
       this.player.hp=Math.min(100,this.player.hp+22);
-      this.player.energy=Math.min(100,this.player.energy+38);
-      this.score+=40;this.notify('Аварийный запас: +22 здоровья, +38 энергии.');
+      const slot=this.loadout[this.weaponId];slot.reserve=Math.min(150,slot.reserve+this.weapon.mag*2);
+      this.score+=40;this.notify('Аварийный запас: +22 здоровья и боеприпасы.');
     }
     this.emit('loot',{x:e.x,y:e.y,type:e.type});this.updatePrompt();return true;
   }
@@ -276,9 +274,9 @@ export class Game {
     return false;
   }
   isHostile(e) { return !!enemies[e.type]; }
-  get weapon(){return WEAPONS[this.weaponId]||WEAPONS.pulse;}
-  get ammo(){return this.weapon.mag===null?null:this.loadout[this.weaponId].ammo;}
-  get reserve(){return this.weapon.mag===null?null:this.loadout[this.weaponId].reserve;}
+  get weapon(){return WEAPONS[this.weaponId]||WEAPONS.pistol;}
+  get ammo(){return this.loadout[this.weaponId].ammo;}
+  get reserve(){return this.loadout[this.weaponId].reserve;}
   selectWeapon(id){
     if(this.status!=='playing'||!Object.prototype.hasOwnProperty.call(WEAPONS,id)||!this.loadout[id]?.owned||this.weaponId===id)return false;
     this.weaponId=id;this.player.weapon=id;this.reloadTime=0;this.pulseCooldown=.10;
@@ -291,7 +289,7 @@ export class Game {
     return this.selectWeapon(owned[(i+(dir<0?-1:1)+owned.length)%owned.length]);
   }
   reload(){
-    if(this.status!=='playing'||this.weapon.mag===null||this.reloadTime>0||this.ammo>=this.weapon.mag||this.reserve<1)return false;
+    if(this.status!=='playing'||this.reloadTime>0||this.ammo>=this.weapon.mag||this.reserve<1)return false;
     this.reloadTime=this.reloadTotal=this.weapon.reload;
     this.toolState('reload');this.player.tool.ready=false;
     this.emit('reload',{weaponId:this.weaponId,x:this.player.x,y:this.player.y});return true;
@@ -315,17 +313,13 @@ export class Game {
   pulse() {
     if(this.status!=='playing'||this.pulseCooldown>0||this.reloadTime>0)return false;
     const p=this.player,w=this.weapon,slot=this.loadout[this.weaponId];
-    if(w.mag===null&&p.energy<16){
-      this.notify('Энергия контура восстанавливается.',.9);this.toolState('empty');
-      this.pulseCooldown=.15;p.tool.ready=false;this.emit('blocked',{x:p.x,y:p.y});return false;
-    }
-    if(w.mag!==null&&slot.ammo===0){
+    if(slot.ammo===0){
       if(this.reload())return false;
       this.notify('Нет боезапаса. Выберите другое оружие (колесо / Q).',1.2);
       this.toolState('empty');this.pulseCooldown=.22;p.tool.ready=false;
       this.emit('dry',{weaponId:this.weaponId,x:p.x,y:p.y});return false;
     }
-    if(w.mag===null){p.energy-=16;this.energyDelay=.34;}else slot.ammo--;
+    slot.ammo--;
     p.flash=.24;this.pulseCooldown=w.delay;
     this.toolState('pulse');p.tool.kick=w.id==='scattergun'?1:w.id==='carbine'?.72:1;p.tool.heat=Math.min(1,p.tool.heat+.27);p.tool.ready=false;p.tool.charge=0;
     const shots = [];
@@ -339,8 +333,7 @@ export class Game {
     shots.sort((a,b) => a.d-b.d);
     for (const [i,{e,d}] of shots.slice(0,w.targets).entries()) {
       if(e.type==='crate'){this.openCrate(e);break;}
-      const strength=w.id==='pulse'?(i?25:(d<4.5?56:44)):
-        w.id==='scattergun'?w.damage*(i?.55:d<3.6?1:.69):w.damage;
+      const strength=w.id==='scattergun'?w.damage*(i?.55:d<3.6?1:.69):w.damage;
       e.hp-=strength;
       const heavy=e.type==='brute'||e.type==='boss',
         interrupt=w.id==='scattergun'||(!heavy&&e.staggerLock<=0)||(strength>55&&e.staggerLock<=0);
@@ -369,16 +362,10 @@ export class Game {
     this.emit('pulse',{hit:shots.length>0,x:p.x,y:p.y,tx,ty,weaponId:this.weaponId});
     return true;
   }
-  dash() {
-    if (this.status !== 'playing' || this.dashCooldown > 0 || this.player.energy < 22) return false;
-    const p = this.player;
-    p.energy -= 22; this.energyDelay = .4; this.dashCooldown = .92; p.dashing = .18;
-    this.dashVector = [Math.cos(p.angle),Math.sin(p.angle)];if(!this.reloadTime)this.toolState('dash');
-    this.emit('dash',{x:p.x,y:p.y}); return true;
-  }
+  dash(){return false;} // old control intentionally retired
   hurt(amount) {
     const p = this.player;
-    if (p.hit > .15 || p.dashing > 0) return;
+    if (p.hit > .15) return;
     p.hp = Math.max(0,p.hp-amount);
     p.hit = .55;
     this.emit('hit',{amount,x:p.x,y:p.y});
@@ -394,10 +381,7 @@ export class Game {
     if (this.time >= this.messageUntil) this.message = '';
     const p = this.player;
     this.pulseCooldown = Math.max(0,this.pulseCooldown-dt);
-    this.dashCooldown = Math.max(0,this.dashCooldown-dt);
-    this.energyDelay = Math.max(0,this.energyDelay-dt);
     p.flash = Math.max(0,p.flash-dt); p.hit = Math.max(0,p.hit-dt);
-    if (this.energyDelay === 0) p.energy = Math.min(100,p.energy+19*dt);
     const tool=p.tool;
     tool.t+=dt;tool.heat=Math.max(0,tool.heat-dt*.62);
     tool.kick=Math.max(0,tool.kick-dt*5.25);tool.contact=Math.max(0,tool.contact-dt*4);
@@ -410,7 +394,7 @@ export class Game {
         this.emit('reload-complete',{weaponId:this.weaponId,x:p.x,y:p.y});
       }
     }
-    const power=this.weapon.mag===null?p.energy/16:this.ammo>0?1:0;
+    const power=this.ammo>0?1:0;
     tool.charge=Math.min(1,Math.max(0,1-this.pulseCooldown/this.weapon.delay),power);
     const wasReady=tool.ready;tool.ready=this.pulseCooldown<=0&&power>=1&&!this.reloadTime;
     if(!wasReady&&tool.ready)this.emit('tool-ready',{x:p.x,y:p.y});
@@ -424,21 +408,26 @@ export class Game {
     const num = n => Number.isFinite(n) ? cap(n,-1,1) : 0;
     const f = num(input.forward), s = num(input.strafe);
     p.pitch=cap(p.pitch+(Number.isFinite(input.pitch)?input.pitch:0),-.5,.5);
-    const speed = (input.sprint?4.55:3.2)*dt/Math.max(1,Math.hypot(f,s));
+    const wantSprint=!!input.sprint && Math.hypot(f,s)>.09;
+    if(p.sprintBlocked && p.energy>=26 && !input.sprint)p.sprintBlocked=false;
+    const sprinting=wantSprint&&!p.sprintBlocked&&p.energy>0;
+    const speed=(sprinting?4.85:3.2)*dt/Math.max(1,Math.hypot(f,s));
     const fromX = p.x, fromY = p.y;
     const look = Number.isFinite(input.look) ? cap(input.look,-1,1) : 0;
     const turnDelta=num(input.turn)*2.55*dt+look;
     p.turn+=(cap(turnDelta/(dt*3.1),-1,1)-p.turn)*Math.min(1,dt*14);
     p.strafe+=(s-p.strafe)*Math.min(1,dt*12);
     p.angle=wrap(p.angle+turnDelta);
-    if (p.dashing > 0) {
-      const dashStep = Math.min(p.dashing,dt) * 10;
-      slide(this.map,p,this.dashVector[0]*dashStep,this.dashVector[1]*dashStep,.21);
-      p.dashing = Math.max(0,p.dashing-dt);
-    } else {
-      const c = Math.cos(p.angle), a = Math.sin(p.angle);
-      slide(this.map,p,(f*c-s*a)*speed,(f*a+s*c)*speed,.21);
-    }
+    const c=Math.cos(p.angle),a=Math.sin(p.angle);
+    slide(this.map,p,(f*c-s*a)*speed,(f*a+s*c)*speed,.21);
+    const movingDist=Math.hypot(p.x-fromX,p.y-fromY);
+    const before=p.sprinting;
+    p.sprinting=sprinting&&movingDist>dt*.20;
+    if(p.sprinting){
+      p.energy=Math.max(0,p.energy-dt*19);
+      if(p.energy<=0){p.sprintBlocked=true;p.sprinting=false;}
+    }else p.energy=Math.min(100,p.energy+dt*15);
+    if(before!==p.sprinting)this.emit(p.sprinting?'sprint-start':'sprint-stop',{x:p.x,y:p.y,exhausted:p.sprintBlocked});
     const movement = Math.hypot(p.x-fromX,p.y-fromY)/(dt*3.2);
     p.moving += (Math.min(1,movement)-p.moving)*Math.min(1,dt*12);
     const motion=Math.hypot(p.x-fromX,p.y-fromY);
@@ -467,13 +456,12 @@ export class Game {
       } else if(e.type==='hazard') {
         e.active=this.stageTime%3.5<.85;e.charge=this.stageTime%3.5>2.8?.5:0;
         if(e.active && distance(p,e)<.77) this.hurt(8);
-      } else if ((e.type === 'med' || e.type === 'cell') && distance(p,e) < .54) {
-        const stat = e.type === 'med' ? 'hp' : 'energy';
-        if (p[stat] >= 99) continue;
-        p[stat] = Math.min(100,p[stat]+(stat === 'hp' ? 34 : 55));
+      } else if(e.type==='med'&&distance(p,e)<.54){
+        if(p.hp>=99)continue;
+        p.hp=Math.min(100,p.hp+34);
         e.alive = false;
         this.emit('pickup',{type:e.type,x:e.x,y:e.y});
-        this.notify(stat === 'hp' ? 'Ткань стабилизирована. + Здоровье' : 'Ячейка поглощена. + Энергия',1.8);
+        this.notify('Ткань стабилизирована. + Здоровье',1.8);
       }
     }
     this.updatePrompt();

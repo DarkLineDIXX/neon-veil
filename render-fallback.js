@@ -15,6 +15,17 @@ const PALETTES = [
   ['#21213e','#373452','#5b5780','#8077ae','#ada1de','#d6c9ff','#e4dfff','#faf4ff'],
   ['#2d1235','#4a1d58','#762968','#a44b99','#d16fca','#ff9ee7','#ffd0f5','#fff0fb'],
 ];
+// Palette fog is baked once at initialization, not blended per pixel at runtime.
+// Base colours remain distinguishable; all distant surfaces move toward the
+// district's atmospheric colour and lose contrast with distance.
+const BASE_PALS=PALETTES.length;
+const fogHues=[[38,42,78],[31,54,65],[88,43,53]];
+for(const hue of fogHues)for(let p=0;p<BASE_PALS;p++){
+ PALETTES.push(PALETTES[p].map(hex=>{
+   const n=parseInt(hex.slice(1),16),rgb=[n>>16,n>>8&255,n&255];
+   return '#'+rgb.map((v,i)=>Math.round(v*.66+hue[i]*.34).toString(16).padStart(2,'0')).join('');
+ }));
+}
 const GLYPHS = Array.from(new Set(SHADE + '/\\[]{}<>!|~-_oO0X:⋮·∆◇⌗'));
 const MARKS = new Map(GLYPHS.map((c,i) => [c,i]));
 const clamp = (x,a,b) => Math.max(a,Math.min(x,b));
@@ -168,12 +179,21 @@ const pack=(r,g,b)=>(255<<24)|((b&255)<<16)|((g&255)<<8)|(r&255);
 const idx=(pal,level,g)=>((pal*8+level)*tileN+g);
 const ramp=Array.from('..:;+*#@',x=>lid[x]);
 const motif=Array.from(':;+-#=./|%#*+;:=',x=>lid[x]);
+const fogTiles=Array.from({length:3},(_,stage)=>Array.from({length:2},(_,far)=>{
+ const table=new Uint16Array(BASE_PALS*8*tileN);
+ for(let pal=0;pal<BASE_PALS;pal++)for(let l=0;l<8;l++)for(let g=0;g<tileN;g++){
+   table[idx(pal,l,g)]=idx(BASE_PALS*(stage+1)+pal,Math.max(0,l-far-1),g);
+ }
+ return table;
+}));
 const atlas=new Uint32Array(PALETTES.length*8*tileN*48);
 for(let pal=0;pal<PALETTES.length;pal++)for(let l=0;l<8;l++){
   const col=parseInt(PALETTES[pal][l].slice(1),16),r=col>>16,g=col>>8&255,b=col&255;
-  const fg=pack(r,g,b),back=pal>=7?.31:.16,bg=pack(3+r*back,3+g*back,7+b*(back+.02));
+  const fg=pack(r,g,b),back=pal%BASE_PALS>=7?.31:.19,bg=pack(3+r*back,3+g*back,7+b*(back+.02));
   for(let ch=0;ch<tileN;ch++){let i=idx(pal,l,ch)*48;for(let y=0;y<8;y++){
-    const bits=masks[ch][y]||0;for(let k=4;k>=0;k--)atlas[i++]=(bits&(1<<k))?fg:bg;atlas[i++]=bg;
+    const bits=masks[ch][y]||0,shade=y<3?1.12:y<6?1.0:.87,ink=pack(Math.min(255,r*shade),Math.min(255,g*shade),Math.min(255,b*shade));
+    const ground=pack(3+r*back*shade,3+g*back*shade,7+b*(back+.02)*shade);
+    for(let k=4;k>=0;k--)atlas[i++]=(bits&(1<<k))?ink:ground;atlas[i++]=bg;
   }}
 }
 for(const m of Object.values(MODELS))if(!m.bitmap)m.bitmap=m.pose.map(row=>Array.from(row,ch=>ch===' '?-1:glyphOf[ch]??lid['#']));
@@ -367,7 +387,7 @@ for(let stage=1;stage<=3;stage++)for(const kind of wallKinds)for(let variant=0;v
   if(edge||top||bottom){g=edge?'|':'=';pal=kind==='4'||kind==='D'?4:5;l=edge?0:1;}
   // Rivet clusters on each interface remain legible even at modest render quality.
   if((u===2||u===29)&&(v===3||v===20)){g='+';l=2;}
-  for(let b=0;b<8;b++)tex[b*TEXA+v*TEXW+u]=idx(pal,clamp(Math.max(em,b+l),0,7),lid[g]);
+  for(let b=0;b<8;b++){const shade=v<6?1:v>19?-1:0;tex[b*TEXA+v*TEXW+u]=idx(pal,clamp(Math.max(em,clamp(b+shade,0,7)+l),0,7),lid[g]);}
  }
  materials[stage+kind+variant]=tex;
 }
@@ -379,7 +399,7 @@ const panorama=Array.from({length:3},(_,stage)=>Array.from({length:512},(_,i)=>{
   if(tower>=7&&tower<=9 || tower>=30&&tower<=32)height=22+(h32(i/47|0,stage)&7);
   if(roof>37&&roof<59)height=9+Math.min(roof-37,59-roof)*.7;
   if(stage===2)height+=3;
-  return [height,lamp];
+  const ridge=14+(h32(i>>5,stage+21)&11)+(wave[(i*2+stage*37)&255]+15)*.18;return [height,lamp,ridge];
 }));
 // Authored, non-colliding landmark silhouettes; station gantries, overhead pipe racks
 // and antenna arrays. Endpoints are world coordinates so they follow camera parallax.
@@ -431,6 +451,28 @@ for(const y of [6.0,12.8]){
  }
  structure(3,[span(cx,y,1.5,cx,y,z+.3,5,5,'|'),span(cx,y,z+.3,cx,y,z+.4,8,7,'O')]);
 }
+const liteLandmarks=landmarks.map(stage=>stage.slice());
+for(const x of [6.9,12.8,16.7]){
+ const a=5.93,b=9.2,h=1.86,x2=x+.32;
+ structure(1,[span(x2,a,h,x2,b,h,5,3,'-'),span(x,a,h,x2,a,h,5,5,'/'),span(x,b,h,x2,b,h,5,5,'/'),
+  span(x2,a,h-.29,x2,b,h-.29,5,3,'='),span(x2,a,h-.29,x,a,h-.29,5,4,'-'),span(x2,b,h-.29,x,b,h-.29,5,4,'-')]);
+ for(const f of [.6,1.4,2.2])structure(1,[span(x,a+f,h,x2,a+f,h-.29,5,4,'X')]);
+}
+for(const x of [4.5,8.5,11.5]){
+ const y=1.65,z=1.64;
+ structure(2,[span(x,y,z,x,y+3.9,z,5,3,'='),span(x+.31,y,z,x+.31,y+3.9,z,5,4,'-'),
+  span(x,y,z,x+.31,y,z,8,5,'+'),span(x,y+3.9,z,x+.31,y+3.9,z,8,5,'+')]);
+ for(let j=1;j<5;j++)structure(2,[span(x,y+j*.7,z,x+.31,y+j*.7,z,5,3,'-')]);
+}
+for(const x of [8.5,16.5])for(const y of [5.8,12.8]){
+ const h=2.08,r=.42;
+ for(let j=0;j<8;j++){
+  const a=TAU*j/8,b=TAU*(j+1)/8;
+  structure(3,[span(x+r*Math.cos(a),y+r*Math.sin(a),h,x+r*Math.cos(b),y+r*Math.sin(b),h,5,4,'-'),
+   span(x+r*Math.cos(a),y+r*Math.sin(a),h,x+r*Math.cos(a),y+r*Math.sin(a),h+.26,5,3,'|')]);
+ }
+ structure(3,[span(x,y,h+.09,x,y,h+.72,7,5,'|'),span(x,y,h+.72,x,y,h+.77,2,7,'*')]);
+}
 function wireGrid(renderer,segments,p,c,s,fx,fy,hz){
  const {cols,rows,depth,tiles}=renderer,half=cols*.5;
  for(const k of segments){
@@ -448,7 +490,7 @@ function wireGrid(renderer,segments,p,c,s,fx,fy,hz){
    if(u>v)continue;
    const n=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*(v-u))),ia=1/da,ib=1/db;
    for(let j=0;j<=n;j++){const f=u+(v-u)*j/n,x=Math.floor(ax+dx*f),y=Math.floor(ay+dy*f);
-     if(x>=0&&x<cols&&y>=0&&y<rows&&1/(ia+(ib-ia)*f)<depth[x]+.06)tiles[y*cols+x]=k[6];}
+     if(x>=0&&x<cols&&y>=0&&y<rows&&(y<renderer.wallLo[x]||y>=renderer.wallHi[x]||1/(ia+(ib-ia)*f)<depth[x]+.06))tiles[y*cols+x]=k[6];}
  }
 }
 // World-space fragments, not screen overlays: all marks are projected and
@@ -468,16 +510,17 @@ function worldEffects(r,effects,p,c,s,fx,fy,hz,t){
      const dx=(e.tx??e.x)-e.x,dy=(e.ty??e.y)-e.y,len=Math.hypot(dx,dy);if(!Number.isFinite(len)||len<.015)continue;
      const lead=.08+.91*progress;
      if(e.type==='pulse'){
+       const shotPal=e.weaponId==='scattergun'?8:e.weaponId==='carbine'?7:4;
        // A compact advancing packet with trailing glyphs. During the .16 s
        // animation the endpoint is the actually selected surface or actor.
        for(let j=4;j>=0;j--){
          const f=lead-j*.055;if(f<.055)continue;
          const w=.012*(j&1),x=e.x+dx*f-dy/len*w,y=e.y+dy*f+dx/len*w;
-         mark(x,y,.62-.043*j,1,Math.max(3,7-j),j===0?'O':j===1?'*':j===2?'+':'.');
+         mark(x,y,.62-.043*j,shotPal,Math.max(3,7-j),j===0?'*':j===1?'+':j===2?'-':'.');
        }
        const fringe=.12+progress*.07,cx=e.x+dx*lead,cy=e.y+dy*lead;
-       mark(cx-dy/len*fringe,cy+dx/len*fringe,.62,1,5,'+');
-       mark(cx+dy/len*fringe,cy-dx/len*fringe,.62,1,5,'+');
+       mark(cx-dy/len*fringe,cy+dx/len*fringe,.62,shotPal,5,'+');
+       mark(cx+dy/len*fringe,cy-dx/len*fringe,.62,shotPal,5,'+');
      }else{
        // An expanding arc centered on the locked point as the ripple arrives.
        // Moving aside leaves the attack's original world-space endpoint intact.
@@ -498,8 +541,40 @@ function worldEffects(r,effects,p,c,s,fx,fy,hz,t){
    }
  }
 }
+// 1/4-tile spatial light field, cached per map revision. Small authored pools of
+// light are occluded by nearby geometry. World coordinates keep lighting stable
+// when camera rotates, moves or changes its rendering resolution.
+const lamps=[
+ [[3.6,6.6,2.2,2],[6.9,7.7,3.4,1],[10.7,6.5,2.1,2],[12.8,7.7,3.3,1],[16.8,7.7,3.4,2],[20.6,7.8,2.5,1],[5,10,2.4,1]],
+ [[2.3,3.0,2.8,2],[7.3,3.9,3.1,1],[10.8,4.7,2.8,2],[13.1,3.9,3.25,1],[9.3,7.6,3.1,1],[16.7,5.2,3.4,2],[9.5,12,3.1,1],[17.7,13,3,2]],
+ [[4.7,9.5,2.8,1],[9.5,6.2,2.8,2],[12.4,9.5,3.6,1],[16.7,10.8,3.5,3],[19.4,7.5,2.8,1],[22.4,9.5,2.7,2]]
+];
+function lightField(map,stage){
+ const w=(map[0]?.length||1)*4,h=map.length*4,data=new Uint8Array(w*h),src=lamps[stage-1]||lamps[0];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const u=(x+.5)*.25,v=(y+.5)*.25;
+   let pow=0,pal=0;
+   for(const [lx,ly,r,c] of src){
+     const d2=(lx-u)**2+(ly-v)**2;if(d2>=r*r)continue;
+     const cand=(1-d2/(r*r))*3.25;
+     if(cand<=pow)continue;
+     const hit=map[Math.floor((ly+v)*.5)]?.[Math.floor((lx+u)*.5)];
+     if(hit&&'#12345D'.includes(hit))continue;
+     pow=cand;pal=c;
+   }
+   const solid=(dx,dy)=>'#12345D'.includes(map[(v+dy)|0]?.[(u+dx)|0]||'#');
+   const shade=(solid(-.22,0)||solid(.22,0)||solid(0,-.22)||solid(0,.22))?1:0;
+   data[y*w+x]=(pal<<3)|(Math.max(0,Math.min(3,Math.round(pow)))&3)|(shade<<2);
+ }
+ return {w,h,data};
+}
+function lightAt(field,x,y){
+ const u=Math.floor(x*4),v=Math.floor(y*4);
+ return u<0||u>=field.w||v<0||v>=field.h?0:field.data[v*field.w+u];
+}
+const lightPals=[5,7,8,11];
 export class Renderer{
- constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});this.quality='auto';this.walk=0;this.clock=0;this.step=0;this.resScale=1;this.sampleTime=0;this.sampleFrames=0;this.slowRuns=0;this.fastRuns=0;this.resize();}
+ constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});this.quality='auto';this.walk=0;this.run=0;this.clock=0;this.step=0;this.resScale=1;this.sampleTime=0;this.sampleFrames=0;this.slowRuns=0;this.fastRuns=0;this.resize();}
  setQuality(q){this.quality=q||'auto';this.resScale=1;this.sampleTime=this.sampleFrames=this.slowRuns=this.fastRuns=0;this.resize();}
  resize(){
    const [w,h]=canvasSize(this.canvas),narrow=w<640;
@@ -513,7 +588,7 @@ export class Renderer{
    this.W=w;this.H=h;this.cols=cols;this.rows=rows;this.cw=w/cols;this.ch=h/rows;this.narrow=narrow;
    this.canvas.width=6*cols;this.canvas.height=8*rows;this.frame=this.ctx.createImageData(6*cols,8*rows);
    this.pixels=new Uint32Array(this.frame.data.buffer);this.tiles=new Uint16Array(cols*rows);
-   this.depth=new Float32Array(cols);this.ctx.setTransform(6*cols/w,0,0,8*rows/h,0,0);
+   this.depth=new Float32Array(cols);this.wallLo=new Int16Array(cols);this.wallHi=new Int16Array(cols);this.ctx.setTransform(6*cols/w,0,0,8*rows/h,0,0);
    this.sceneList=[];this.skyCols=new Int16Array(cols);this.floorTop=new Int16Array(cols);
  }
  draw(state,dt=1/60){
@@ -527,18 +602,21 @@ export class Renderer{
    }}
    if(this.clock>this.step){this.resize();this.step=this.clock+1;}
    const {W,H,cols,rows,cw,ch,tiles}=this,p=state.player,t=state.time||this.clock,stage=state.stage||1;
-   const theme=THEMES[stage]||THEMES[1],map=state.map;
-   const c=Math.cos(p.angle),s=Math.sin(p.angle),focal=Math.min(W*.85,H*.97)/(this.narrow?1.02:1),fx=focal/cw,fy=focal/ch;
+   const theme=THEMES[stage]||THEMES[1],map=state.map,lite=this.quality==='low'||this.resScale<.82;
+   if(!lite&&(this.lightMap!==map||this.mapRevision!==state.mapRevision||this.lightStage!==stage)){this.field=lightField(map,stage);this.lightMap=map;this.mapRevision=state.mapRevision;this.lightStage=stage;}
+   const field=this.field,fog=fogTiles[stage-1]||fogTiles[0];
+   this.run+=(+(!!p.sprinting)-this.run)*Math.min(1,dt*7.5);
+   const c=Math.cos(p.angle),s=Math.sin(p.angle),focal=Math.min(W*.85,H*.97)*(1-this.run*.085)/(this.narrow?1.02:1),fx=focal/cw,fy=focal/ch;
    const disp=this.lastX===undefined?0:Math.hypot(p.x-this.lastX,p.y-this.lastY);
    this.lastX=p.x;this.lastY=p.y;this.walk+=(Math.min(1,p.moving??disp*15)-this.walk)*.22;
-   const bob=Math.sin(t*11)*this.walk*.65,flash=clamp((+p.flash||0)/.24,0,1),hit=clamp((+p.hit||0)/.55,0,1);
+   const gait=p.stride??t*11,bob=Math.sin(gait)*this.walk*(.53+this.run*.38)+Math.sin(gait*.5)*this.run*.15,flash=clamp((+p.flash||0)/.24,0,1),hit=clamp((+p.hit||0)/.55,0,1);
    const hz=rows*.48+bob+(p.pitch||0)*rows*.54, hrow=clamp(Math.ceil(hz),0,rows),sky=panorama[stage-1]||panorama[0];
    const tick=t*12|0, sunA=stage===3?.32:-.23, sunx=cols/2+Math.tan(sunA-p.angle)*fx,suny=hz-rows*.28;
    const seesSun=Math.cos(sunA-p.angle)>.75, rr=rows*(stage===3?.117:.075);
    const tsky=stage===3?2:5,acc=theme.accent;
    for(let x=0;x<cols;x++){
      const side=(x+.5-cols/2)/fx,az=(Math.atan(side)+p.angle)/TAU;
-     const k=((Math.floor(az*512)%512)+512)&511,sk=sky[k],skyH=hz-sk[0]*rows/150,cloud=(wave[(k*2+tick/6|0)&255]+wave[(k*5+46)&255]);
+     const k=((Math.floor(az*512)%512)+512)&511,sk=sky[k],skyH=hz-sk[0]*rows/150,farH=hz-sk[2]*rows/150,cloud=(wave[(k*2+tick/6|0)&255]+wave[(k*5+46)&255]);
      for(let y=0;y<hrow;y++){
        let id;const at=y*cols+x, v=hz-y,star=h32(k,y);
        if(stage===2){
@@ -547,11 +625,12 @@ export class Renderer{
          if(line===0 && (k%16)<4)id=idx(4,5,lid['=']);
        }else if(y>=skyH){
          const lamp=sk[1]&&Math.abs(y-skyH)<1;
-         id=lamp?idx(3,5,lid['+']):((k&3)===0&&((y-(skyH|0))%3)===1)?idx(4,3,lid[':']):idx(tsky,2,y<skyH+1?lid['_']:lid['|']);
+         id=lamp?idx(3,5,lid['+']):((k&3)===0&&((y-(skyH|0))%3)===1)?idx(4,3,lid[':']):idx(tsky,2,y<skyH+1?lid['_']:(k%3===0?'|':' '));
        }else{
          const d=((x-sunx)*.75)**2+(y-suny)**2,fog=clamp((3-v*7/rows)|0,0,3);
          if(seesSun&&d<rr*rr*1.12&&d>rr*rr*.68)id=idx(stage===3?8:10,stage===3?6:5,lid[(y&1)?'=':'-']);
          else if(seesSun&&d<rr*rr*.68)id=stage===3?idx(8,4+(y&1),lid[(y&1)?'=':' ']):idx(10,1,0);
+         else if(y>=farH)id=idx(stage===3?11:10,2,y<farH+1?lid['_']:0);
          else if(star>251)id=idx(tsky,4,star===255?lid['+']:lid['.']);
          else if(Math.abs(v-rows*.23-cloud*.045)<1.1&&cloud>1)id=idx(stage===3?8:10,stage===3?2:1,lid[star>210?'-':' ']);
          else id=idx(stage===3?(fog>=2?8:2):10,fog,0);
@@ -563,7 +642,7 @@ export class Renderer{
    for(let y=hrow;y<rows;y++){
      const d=.50*fy/Math.max(.16,y+.5-hz),step=d/fx,du=-s*step,dv=c*step;
      let wx=p.x+d*c+du*(.5-cols/2),wy=p.y+d*s+dv*(.5-cols/2);
-     const lit=clamp(4-(d*.45|0),0,4),at=y*cols;
+     const lit=clamp(5-(d*.48|0),0,5),at=y*cols,depthFog=lite?null:d>13?fog[1]:d>6.5?fog[0]:null;
      for(let x=0;x<cols;x++,wx+=du,wy+=dv){
        const tx=Math.floor(wx),ty=Math.floor(wy),u=wx-tx,v=wy-ty,kind=map[ty]?.[tx];
        let color=theme.floor,l=lit,g=lid['.'];
@@ -581,20 +660,29 @@ export class Renderer{
        }else if(u<Math.min(.12,.02+step*.14)||v<Math.min(.12,.02+step*.14)){l=Math.max(2,l);g=(u<v)?lid['|']:lid['-'];}
        else if(((tx+ty*3)&3)===0 && u>.25 && u<.75 && v>.33 && v<.7){color=5;l=Math.max(1,l-1);g=lid['='];}
        else{l=Math.max(0,l-2+floorLuma);g=((u*7|0)+(v*9|0))%6===0?lid[':']:lid['.'];}
-       tiles[at+x]=idx(color,l,g);
+       const lux=lite?0:lightAt(field,wx,wy),power=lux&3,shade=(lux&4)?1:0;
+       if(power){l=clamp(l+(power+1>>1)-shade,0,7);if(power===3&&kind==='.'&&l>=4)color=lightPals[lux>>3];}
+       else if(shade&&l>1)l--;
+       if(lite&&d>8)l=Math.max(0,l-1);const tile=idx(color,l,g);tiles[at+x]=depthFog?depthFog[tile]:tile;
      }
    }
    for(let x=0;x<cols;x++){
      const offset=(x+.5-cols/2)/fx,r=cast(map,p.x,p.y,c-s*offset,s+c*offset),d=r.d;
-     this.depth[x]=d;if(d>=23.95||!r.type)continue;
+     this.depth[x]=d;this.wallLo[x]=rows;this.wallHi[x]=0;if(d>=23.95||!r.type)continue;
      const dest=r.type==='5'?1.87:r.type==='4'?.93:r.type==='D'?1.08:r.type==='#'?.96:1.31;
      const bot=hz+.5*fy/d,top=bot-dest*fy/d,dh=bot-top;
      const lo=Math.max(0,Math.floor(top)),hi=Math.min(rows,Math.ceil(bot)),u=r.u,edge=Math.min(u,1-u);
+     this.wallLo[x]=lo;this.wallHi[x]=hi;
      const varn=h32(r.x,r.y)%4,tex=materials[stage+r.type+varn]||materials[stage+'#'+varn];
-     const base=clamp(6-(d*.30|0)-r.side+Math.round(flash),1,7),qu=clamp((u*TEXW)|0,0,TEXW-1),uv=base*TEXA+qu;
-     for(let y=lo;y<hi;y++){const qv=clamp(((y+.5-top)/dh*TEXH)|0,0,TEXH-1);tiles[y*cols+x]=tex[uv+qv*TEXW];}
+     const dx=c-s*offset,dy=s+c*offset,lux=lite?0:lightAt(field,p.x+dx*(d-.1),p.y+dy*(d-.1)),power=lux&3;
+     const directional=r.side?(dy>0?0:1):(dx>0?1:-1),base=clamp(5-(d*.29|0)+directional+power+Math.round(flash)-(edge<.065?1:0),1,7);
+     const qu=clamp((u*TEXW)|0,0,TEXW-1),uv=base*TEXA+qu,depthFog=lite?null:d>13?fog[1]:d>6.5?fog[0]:null;
+     for(let y=lo;y<hi;y++){
+       const qv=clamp(((y+.5-top)/dh*TEXH)|0,0,TEXH-1);
+       const tile=tex[uv+qv*TEXW];tiles[y*cols+x]=depthFog?depthFog[tile]:tile;
+     }
    }
-   wireGrid(this,landmarks[stage-1]||[],p,c,s,fx,fy,hz);
+   wireGrid(this,(lite?liteLandmarks:landmarks)[stage-1]||[],p,c,s,fx,fy,hz);
    const list=this.sceneList;list.length=0;
    for(const e of state.entities||[]){if((!e.alive&&!(ACTORS[e.type]&&e.deadAt!=null&&(e.dissolve??1)<1))||!MODELS[e.type])continue;
      const rx=e.x-p.x,ry=e.y-p.y,d=rx*c+ry*s,q=-rx*s+ry*c;if(d>.13&&d<22)list.push({e,d,q});}
@@ -640,7 +728,7 @@ export class Renderer{
          // Close silhouettes carry material contrast; distant ones stay bright enough to read.
          const level=f?clamp(lit-(d>9&&role<2?1:0)+(e.flash>0&&e.alive?1:0),1,7):(e.flash>0?7:g===lid['O']||g===lid['@']?7:g===lid['#']?4:6);
          if(f&&a&&role===2&&e.type==='brute')col=4;
-         tiles[y*cols+x]=idx(col,level,g);
+         const tile=idx(col,level,g);tiles[y*cols+x]=lite?tile:d>13?fog[1][tile]:d>6.5?fog[0][tile]:tile;
        }
      }
      const xc=Math.floor(mid),yc=Math.floor(y0-1.7+(Math.sin(t*4)*.42));
