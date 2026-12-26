@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#100b1c">
+  <meta name="theme-color" content="#10141c">
   <meta name="description" content="NEON VEIL — атмосферный браузерный ASCII-хоррор. Пройдите трамвайное депо, насосную и реактор. Узнайте, что случилось за Завесой.">
-  <title>NEON VEIL v0.6 • Режим тревоги</title>
-  <link rel="stylesheet" href="./style.css?v=0.6.0">
+  <title>NEON VEIL v0.7.0 • Глубина</title>
+  <link rel="stylesheet" href="./style.css?v=0.7.0">
 </head>
 <body data-state="menu">
   <main id="shell" aria-label="NEON VEIL">
@@ -29,13 +29,12 @@
         <div id="alarmReadout" aria-label="Воздушная тревога" data-alarm="quiet"><i aria-hidden="true">◇</i><div><strong id="alarmText">Воздушный патруль</strong><small id="alarmCount"></small></div></div>
         <div id="securityText"></div>
       </section>
-      <figure class="radar-panel"><figcaption>СХЕМА СЕКТОРА</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
+      <figure class="radar-panel"><figcaption>СХЕМА · СЕКТОР</figcaption><canvas id="radar" width="110" height="110" aria-label="Радар сектора"></canvas></figure>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
       <div id="toolReadout" aria-label="Состояние оружия"><span id="activeWeapon">VEIL-9</span><div id="ammoReadout"><b id="ammoCount">0</b><small id="ammoReserve">/ 0</small></div><strong id="toolState">ГОТОВ</strong></div>
       <div id="weaponSlots" aria-label="Оружие">
         <button type="button" data-slot="pistol" aria-label="Пистолет, клавиша 1"><kbd>1</kbd><span>ПСТ</span></button>
-        <button type="button" data-slot="scattergun" aria-label="Дробовик, клавиша 2"><kbd>2</kbd><span>ДРБ</span></button>
-        <button type="button" data-slot="carbine" aria-label="Карабин, клавиша 3"><kbd>3</kbd><span>КРБ</span></button>
+        <button type="button" data-slot="carbine" aria-label="Карабин, клавиша 2"><kbd>2</kbd><span>КРБ</span></button>
       </div>
       <div id="prompt" role="status"></div>
       <div id="message" role="status" aria-live="polite"></div>
@@ -43,7 +42,7 @@
         <div class="meter meter-hp"><span class="meter-pip">+</span><span class="hud-label">Защита</span><strong id="hp">100</strong></div>
         <div class="meter meter-energy"><span class="meter-pip">»</span><span class="hud-label">Выносливость</span><strong id="energy">100</strong></div>
       </div>
-      <div class="play-hints desktop-hints" aria-hidden="true"><span><kbd>WASD</kbd> ход</span><span><kbd>SPACE</kbd> атака</span><span><kbd>SHIFT</kbd> бег (держать)</span><span><kbd>E</kbd> действие</span><span><kbd>1–3/Q</kbd> смена</span><span><kbd>R</kbd> перезарядка</span></div>
+      <div class="play-hints desktop-hints" aria-hidden="true"><span><kbd>WASD</kbd> ход</span><span><kbd>SPACE</kbd> атака</span><span><kbd>SHIFT</kbd> бег (держать)</span><span><kbd>E</kbd> действие</span><span><kbd>1–2/Q</kbd> смена</span><span><kbd>R</kbd> перезарядка</span></div>
     </div>
 
     <div id="touchControls" class="hidden" aria-label="Сенсорное управление">
@@ -62,10 +61,10 @@
 
     <section id="overlay" aria-labelledby="overlayTitle">
       <div class="overlay-frame">
-        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–06 · РЕЖИМ ТРЕВОГИ</span></div>
+        <div class="overlay-meta"><span><i></i> DARKLINE // ARCADE</span><span>NV–07 · ГЛУБИНА</span></div>
         <div class="overlay-grid">
           <div class="overlay-content">
-            <div class="eyebrow"><span>NV // 06</span> РЕЖИМ ТРЕВОГИ</div>
+            <div class="eyebrow"><span>NV // 07</span> ПОЛЕВЫЕ ОПЕРАЦИИ</div>
             <h1 id="overlayTitle">NEON VEIL</h1>
             <p id="overlayText">За Завесой остался живой сигнал. Пройдите трамвайное депо и насосную, затем вызовите кабину у реактора.</p>
             <div class="overlay-actions">
@@ -81,18 +80,18 @@
             <svg class="rift-mark" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <linearGradient id="riftLight" x1="23" y1="44" x2="213" y2="211" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#f7a3ff"/><stop offset=".52" stop-color="#a481ff"/><stop offset="1" stop-color="#68fff1"/>
+                  <stop stop-color="#d6e0ee"/><stop offset=".52" stop-color="#8597bf"/><stop offset="1" stop-color="#7cc5bd"/>
                 </linearGradient>
-                <pattern id="termDots" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M1 1h1v1H1z" fill="#cbb1ff" fill-opacity=".7"/></pattern>
+                <pattern id="termDots" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M1 1h1v1H1z" fill="#b1bfd3" fill-opacity=".7"/></pattern>
               </defs>
-              <circle cx="120" cy="120" r="96" stroke="#a481ff" stroke-opacity=".35" stroke-dasharray="1 6" stroke-width="2"/>
-              <path d="M120 10v18m0 184v18M10 120h18m184 0h18" stroke="#a481ff" stroke-opacity=".5"/>
-              <path d="M120 24 202 73v94l-82 49-82-49V73z" stroke="#7671ff" stroke-opacity=".25"/>
+              <circle cx="120" cy="120" r="96" stroke="#8d9ebf" stroke-opacity=".35" stroke-dasharray="1 6" stroke-width="2"/>
+              <path d="M120 10v18m0 184v18M10 120h18m184 0h18" stroke="#8d9ebf" stroke-opacity=".5"/>
+              <path d="M120 24 202 73v94l-82 49-82-49V73z" stroke="#66748c" stroke-opacity=".25"/>
               <path d="M120 42 188 81v78l-68 39-68-39V81z" fill="url(#termDots)" fill-opacity=".33" stroke="url(#riftLight)" stroke-opacity=".55"/>
-              <path d="M120 45 173 118 120 193 67 118z" fill="#15102d" stroke="url(#riftLight)" stroke-width="1.7"/>
+              <path d="M120 45 173 118 120 193 67 118z" fill="#171d28" stroke="url(#riftLight)" stroke-width="1.7"/>
               <path d="M120 45v148m-53-75 53 23 53-23m-95 15 42-71 40 68" stroke="url(#riftLight)" stroke-opacity=".53"/>
               <path d="M120 78l21 39-21 45-22-45z" fill="#c6f5ff" fill-opacity=".14" stroke="url(#riftLight)" stroke-width="2"/>
-              <path d="m119 95 11 24-12 21-9-21z" fill="#d5fcff"/>
+              <path d="m119 95 11 24-12 21-9-21z" fill="#d9e6e8"/>
               <path d="M37 107h50m-21 9h-4m78-9h58m-26 30h23m-152 4h74m36 13h18m-30-59h27" stroke="url(#riftLight)" stroke-opacity=".84"/>
               <path d="M27 176v29h29m157-29v29h-29M27 64V35h29m157 29V35h-29" stroke="#8f91ce" stroke-opacity=".61"/>
             </svg>
@@ -100,9 +99,9 @@
           </div>
         </div>
         <ol class="field-guide" aria-label="Краткий инструктаж">
-          <li><strong>Сверьтесь с радаром</strong><span>Текущая цель указана слева вверху, схема сектора справа.</span></li>
+          <li><strong>Сверьтесь с радаром</strong><span>Цель слева. Схема сектора и ваше направление справа.</span></li>
           <li><strong>Подойдите к объекту</strong><span>Под прицелом появится действие. Нажмите E или ◇ на экране.</span></li>
-          <li><strong>Снаряжение и атака</strong><span>Воздушные патрули вызывают подкрепление. Ищите боезапас, следите за тревогой. 1–3/Q смена, R перезарядка.</span></li>
+          <li><strong>Снаряжение и атака</strong><span>Следите за воздушным патрулём и боезапасом. 1–2/Q — смена снаряжения, R — перезарядка.</span></li>
         </ol>
         <section class="session-settings" aria-label="Настройки игры">
           <span class="settings-label">НАСТРОЙКИ</span>
@@ -116,7 +115,7 @@
           <span id="renderMode" class="render-mode"></span><span id="perfSummary" class="render-mode" title="Последняя частота, p95 длительности кадра и число длинных кадров за сессию"></span>
         </section>
         <div class="overlay-footer">
-          <div class="desktop-hints"><span><kbd>WASD</kbd> ход</span><span><kbd>МЫШЬ / ←→</kbd> обзор</span><span><kbd>SPACE</kbd> атака</span><span><kbd>SHIFT</kbd> бег (держать)</span><span><kbd>E</kbd> действие</span><span><kbd>1–3/Q</kbd> смена</span><span><kbd>R</kbd> перезарядка</span><span><kbd>ESC</kbd> пауза</span></div>
+          <div class="desktop-hints"><span><kbd>WASD</kbd> ход</span><span><kbd>МЫШЬ / ←→</kbd> обзор</span><span><kbd>SPACE</kbd> атака</span><span><kbd>SHIFT</kbd> бег (держать)</span><span><kbd>E</kbd> действие</span><span><kbd>1–2/Q</kbd> смена</span><span><kbd>R</kbd> перезарядка</span><span><kbd>ESC</kbd> пауза</span></div>
           <div class="touch-hints"><span>Джойстик слева · обзор свайпом справа</span><span>Телефон удобнее держать горизонтально</span></div>
         </div>
       </div>
@@ -129,6 +128,6 @@
     </nav>
     <noscript>Для игры включите JavaScript.</noscript>
   </main>
-  <script type="module" src="./main.js?v=0.6.0"></script>
+  <script type="module" src="./main.js?v=0.7.0"></script>
 </body>
 </html>

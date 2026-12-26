@@ -14,6 +14,12 @@ const PALETTES = [
   ['#32121a','#481b23','#7d2638','#af404e','#e06466','#ff9890','#ffc1ad','#fff0df'],
   ['#21213e','#373452','#5b5780','#8077ae','#ada1de','#d6c9ff','#e4dfff','#faf4ff'],
   ['#2d1235','#4a1d58','#762968','#a44b99','#d16fca','#ff9ee7','#ffd0f5','#fff0fb'],
+  // Steel, graphite, stone, oxidized metal and brushed concrete.
+  ['#101722','#202d3d','#374b61','#566b82','#8194a8','#abbaCC','#d5e0e9','#f4f8ff'],
+  ['#10161e','#1b2531','#283a4a','#405363','#647787','#97a9b6','#cbd5df','#ebf5fc'],
+  ['#131b24','#2a3542','#424f5a','#62707d','#8f99a2','#bcbfc3','#e0e3e4','#f3f5f7'],
+  ['#101e25','#1b3440','#2e4d58','#416b77','#6b96a0','#9cb9bc','#d0dfe1','#e5f4f4'],
+  ['#181b21','#30333a','#4d4647','#6f6362','#928784','#b8aaa3','#e2d7ce','#f8eee9'],
 ];
 // Palette fog is baked once at initialization, not blended per pixel at runtime.
 // Base colours remain distinguishable; all distant surfaces move toward the
@@ -36,9 +42,9 @@ function noise(x,y) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 const THEMES = {
-  1:{surface:0,accent:1,floor:5,ambient:'#100d1a',base:'#06050c'},
-  2:{surface:5,accent:4,floor:0,ambient:'#11101b',base:'#07070d'},
-  3:{surface:2,accent:1,floor:0,ambient:'#180916',base:'#08050b'}
+  1:{surface:12,accent:7,floor:13,ambient:'#100d1a',base:'#06050c'},
+  2:{surface:15,accent:7,floor:13,ambient:'#11101b',base:'#07070d'},
+  3:{surface:12,accent:7,floor:12,ambient:'#180916',base:'#08050b'}
 };
 const MODELS = {
   shade: {scale:.79, width:.63, lift:.03, tint:2, pose:[
@@ -187,15 +193,56 @@ const fogTiles=Array.from({length:3},(_,stage)=>Array.from({length:2},(_,far)=>{
  }
  return table;
 }));
-const atlas=new Uint32Array(PALETTES.length*8*tileN*48);
+// A purpose-built compact 3×5 phosphor font gives nearly twice as many true
+// glyph samples at the same backing pixel budget. No font APIs per frame.
+const MICRO=[
+ [0,0,0,0,0],[0,0,0,0,2],[0,2,0,2,0],[0,2,0,2,4],
+ [0,0,7,0,0],[0,7,0,7,0],[0,2,7,2,0],[0,5,2,5,0],[5,7,5,7,5],
+ [5,1,2,4,5],[7,5,7,4,7],[1,1,2,4,4],[4,4,2,1,1],[2,2,2,2,2],
+ [0,0,0,0,7],[6,4,4,4,6],[3,1,1,1,3],[1,2,4,2,1],[4,2,1,2,4],
+ [7,5,5,5,7],[0,0,7,5,7],[5,5,2,5,5],[0,0,5,2,0],[2,2,2,0,2],[0,2,5,0,0],
+ [6,5,6,4,4],[7,4,7,1,7],[7,4,4,4,7],[2,5,7,5,5],[5,5,7,5,5],[5,7,7,7,5],[7,2,2,2,2]
+];
+const CELLW=4,CELLH=6,TILEPIX=24;
+const atlas=new Uint32Array(PALETTES.length*8*tileN*TILEPIX);
 for(let pal=0;pal<PALETTES.length;pal++)for(let l=0;l<8;l++){
   const col=parseInt(PALETTES[pal][l].slice(1),16),r=col>>16,g=col>>8&255,b=col&255;
-  const fg=pack(r,g,b),back=pal%BASE_PALS>=7?.31:.19,bg=pack(3+r*back,3+g*back,7+b*(back+.02));
-  for(let ch=0;ch<tileN;ch++){let i=idx(pal,l,ch)*48;for(let y=0;y<8;y++){
-    const bits=masks[ch][y]||0,shade=y<3?1.12:y<6?1.0:.87,ink=pack(Math.min(255,r*shade),Math.min(255,g*shade),Math.min(255,b*shade));
-    const ground=pack(3+r*back*shade,3+g*back*shade,7+b*(back+.02)*shade);
-    for(let k=4;k>=0;k--)atlas[i++]=(bits&(1<<k))?ink:ground;atlas[i++]=bg;
-  }}
+  const source=pal%BASE_PALS,material=source>=12;
+  for(let ch=0;ch<tileN;ch++){
+    let i=idx(pal,l,ch)*TILEPIX;
+    const edge=material&&'|/\\[]<>OoX^PSCAHNT'.includes(symbols[ch]);
+    const back=material?(edge?.37+l*.018:.43+l*.024):source>=7?.31:.19;
+    const inkScale=material?(edge?.96:.82+l*.008):1;
+    for(let y=0;y<CELLH;y++){
+      const bits=MICRO[ch][y]||0,shade=y<2?1.12:y<4?1.0:.86;
+      const ink=pack(Math.min(255,r*shade*inkScale),Math.min(255,g*shade*inkScale),Math.min(255,b*shade*inkScale));
+      const ground=pack(3+r*back*shade,3+g*back*shade,7+b*(back+.02)*shade);
+      atlas[i++]=bits&4?ink:ground;atlas[i++]=bits&2?ink:ground;atlas[i++]=bits&1?ink:ground;atlas[i++]=ground;
+    }
+  }
+}
+// Medium/High render four compact glyphs per geometry sample. Fine surface
+// texture reads at roughly the same character size as the separate viewmodel,
+// but rays and actor poses keep their bounded coarse geometry grid. Low never
+// allocates or writes this denser atlas.
+let fineAtlas=null;
+function getFineAtlas(){
+ if(fineAtlas)return fineAtlas;
+ const count=atlas.length/TILEPIX,output=new Uint32Array(count*96),density=' .:;-=+*#%@';
+ for(let tile=0;tile<count;tile++){
+   const g=tile%tileN,mark=symbols[g],level=((tile/tileN)|0)&7,pal=(tile/(tileN*8))|0;
+   const form=density.includes(mark),p=density.indexOf(mark);
+   for(let y=0;y<12;y++)for(let x=0;x<8;x++){
+     let val;
+     if(form){
+       const quadrant=(x>=4?1:0)+(y>=6?2:0),variation=(quadrant===1&&p>1&&p<9)?-1:(quadrant===2&&p>3&&p<9)?1:0;
+       const near=idx(pal,clamp(level-(quadrant===3&&p>2?1:0),0,7),lid[density[clamp(p+variation,0,density.length-1)]]);
+       val=atlas[near*TILEPIX+(y%6)*4+(x%4)];
+     }else val=atlas[tile*TILEPIX+(y>>1)*4+(x>>1)];
+     output[tile*96+y*8+x]=val;
+   }
+ }
+ fineAtlas=output;return output;
 }
 for(const m of Object.values(MODELS))if(!m.bitmap)m.bitmap=m.pose.map(row=>Array.from(row,ch=>ch===' '?-1:glyphOf[ch]??lid['#']));
 // Quantized, articulated actor poses. Each limb is posed independently around an
@@ -390,55 +437,72 @@ for(let stage=1;stage<=3;stage++)for(const kind of wallKinds)for(let variant=0;v
   const edge=u<2||u>29,top=v<2,bottom=v>21,n=(u*17+v*13+variant*7)%23;
   let g='.',pal=thm.surface,l=0,em=0;
   if(kind==='#'){
-   pal=stage===1?5:stage===2?10:2;
+   pal=stage===1?14:stage===2?13:12;
    const seam= ((u+(v>>2)*5)%16===0)||v%6===0;
    g=seam?'-':n<5?':':'.';l=seam?-1:0;
-   if(v<3){g='=';pal=5;l=2;}
+   if(v<3){g='=';pal=12;l=1;}
    if(v>18&&u>2&&u<28&&v%3===0){g='#';l=-1;}
-   if(stage===3&&v<9&&u>4&&u<27){g=(u%5===0)?'|':'.';pal=11;l=-1;}
+   if(stage===3&&v<9&&u>4&&u<27){g=(u%5===0)?'|':'.';pal=13;l=-1;}
    if(variant===2&&v===5&&u>5&&u<25){g='-';pal=thm.accent;l=2;em=3;}
   }else if(kind==='1'){
    // Transit depot: recessed black windows above weathered enamel siding.
-   pal=stage===1?0:5;
+   pal=stage===1?12:15;
    const window=v>=4&&v<13&&u>=3&&u<=28&&variant!==3;
-   if(window){pal=7;g=u===3||u===28||v===4||v===12||u===16?'|':n<4?':':' ';l=(u===3||v===4)?1:-3;}
+   if(window){pal=13;g=u===3||u===28||v===4||v===12||u===16?'|':n<4?':':' ';l=(u===3||v===4)?2:-3;if(v===6&&u>4&&u<26&&u%7!==0){g='-';pal=15;l=-1;}if(Math.abs(u-v-4)<1&&u>7){g='/';pal=15;l=-1;}}
    else {g=v%5===0?'=':n<3?'%':':';l=v%5===0?0:-2;}
-   if(v>=17&&v<=19){pal=7;g=v===18?'=':'-';l=0;em=3;}
+   if(v>=17&&v<=19){pal=15;g=v===18?'=':'-';l=0;em=2;}
    if(variant===3&&v===8&&u>7&&u<24){g='N';pal=8;l=2;}
   }else if(kind==='2'){
    // Pump facility: corrugated oxidized metal, heavy brackets and bright service line.
-   pal=5;g=u%5===0?'|':n<5?'#':':';l=u%5===0?1:-1;
-   if(v>4&&v<9){pal=8;g=v===7?'=':'-';l=1;em=4;}
-   if(v>12&&v<18&&u>5&&u<26){pal=10;g=v%2?'=':'#';l=-1;}
+   pal=15;g=u%5===0?'|':n<5?'#':':';l=u%5===0?1:u%5===1?-2:0;
+   if(v>4&&v<9){pal=12;g=v===7?'=':'-';l=1;em=3;if(variant===1&&u===5){pal=7;g='+';em=5;}}
+   if(v>12&&v<18&&u>5&&u<26){pal=13;g=v%2?'=':'#';l=-1;}
    if(v===14&&u===16&&variant!==0){pal=7;g='O';em=5;}
   }else if(kind==='3'){
    // Security energy cells: dark plate with inlaid violet strips and a bright matrix.
-   pal=11;g=(u%8===0?'|':n<4?'%':':');l=-1;
+   pal=13;g=(u%8===0?'|':n<4?'%':':');l=-1;
    if(v>2&&v<20&&(u===3||u===4||u===27||u===28)){g='|';pal=7;l=1;em=4;}
-   if(v>7&&v<14&&u>8&&u<24){g=v%2?'X':'#';pal=2;l=0;em=2;}
+   if(v>7&&v<14&&u>8&&u<24){g=v%2?'X':'#';pal=12;l=0;em=2;}
    if(v===14||v===7){g='=';pal=5;l=-1;}
   }else if(kind==='4'){
    // Stacked freight modules: big corner frames, broad chevrons, dimpled panels.
-   pal=8;g=n<4?'#':'.';l=-1;
+   pal=16;g=n<4?'#':'.';l=-1;
    if(v===5||v===18||u===7||u===24){g=v===5||v===18?'=':'|';l=1;}
    if(v>7&&v<17&&u>8&&u<23){const a=Math.abs(u-16);g=Math.abs(a-(v-8)*.8)<1.8?(u>16?'\\':'/'):'.';l=1;}
    if(v>19&&u>7&&u<23){g='-';l=-1;pal=5;}
   }else if(kind==='5'){
    // Reactor tower: vertical cooling fins, inspection vents and status light collars.
-   pal=10;g=u%4===0?'|':'.';l=u%4===0?1:-2;
-   if(v%7<2){g='=';pal=7;l=1;em=4;}
+   pal=12;g=u%4===0?'|':'.';l=u%4===0?1:u%4===1?-2:0;
+   if(v%7<2){g='=';pal=15;l=1;em=3;}
    if(v>8&&v<15&&u>9&&u<22){g=u%3===0?'|':'#';pal=5;l=-1;}
    if(v===5&&u>12&&u<20){g='O';pal=8;em=5;}
   }else if(kind==='D'){
-   pal=8;g=u%4===0?'|':v%4===0?'=':'#';l=-1;
-   if(v<4||v>19){g=((u>>2)&1)?'/':'\\';pal=4;l=2;}
+   pal=14;g=u%4===0?'|':v%4===0?'=':'#';l=-1;
+   if(v<4||v>19){g=((u>>2)&1)?'/':'\\';pal=16;l=2;}
    if(Math.abs(u-15.5)<1.7){g='|';pal=5;l=2;}
    if(v===6&&u>8&&u<23){pal=3;g='=';em=5;}
   }
-  if(edge||top||bottom){g=edge?'|':'=';pal=kind==='4'||kind==='D'?4:5;l=edge?0:1;}
+  if(edge||top||bottom){g=edge?'|':'=';pal=kind==='4'?16:12;l=edge?-1:1;}
   // Rivet clusters on each interface remain legible even at modest render quality.
   if((u===2||u===29)&&(v===3||v===20)){g='+';l=2;}
-  for(let b=0;b<8;b++){const shade=v<6?1:v>19?-1:0;tex[b*TEXA+v*TEXW+u]=idx(pal,clamp(Math.max(em,clamp(b+shade,0,7)+l),0,7),lid[g]);}
+  if(!edge&&v>2&&v<21&&pal>=12){
+    // Micro-pitting, rolled paint and slight oxidation make the plane read as a continuous surface.
+    const pits=((u*19+v*11+variant*13)^(u*v+v*3))&15;
+    if((g==='.'||g===':')&&pits<2){l-=1;g=';';}
+    if((g==='.'||g===':')&&pits===11&&v>13){l+=1;g='+';}
+    // Shade under ledges / along recessed seam borders.
+    if((kind==='1'&&v===13)||(kind==='2'&&v===10)||(kind==='4'&&v===6)||(kind==='5'&&v%7===2))l-=2;
+  }
+  for(let b=0;b<8;b++){
+    const shade=(v<6?1:v>19?-1:0)+(pal>=12&&!edge&&!top&&!bottom?(u<6?1:u>26?-1:0):0),lev=clamp(Math.max(em,clamp(b+shade,0,7)+l),0,7);
+    // The glyph density changes with the surface luminance, not just its foreground colour.
+    let mark=g;
+    if(pal>=12&&(g==='.'||g===':'||g===';')){
+      const pattern=' .:;-=+*#',grain=(n%3)-1;
+      mark=pattern[clamp(lev+grain,1,8)];
+    }
+    tex[b*TEXA+v*TEXW+u]=idx(pal,lev,lid[mark]);
+  }
  }
  materials[stage+kind+variant]=tex;
 }
@@ -623,23 +687,25 @@ function lightAt(field,x,y){
  const u=Math.floor(x*4),v=Math.floor(y*4);
  return u<0||u>=field.w||v<0||v>=field.h?0:field.data[v*field.w+u];
 }
-const lightPals=[5,7,8,11];
+const lightPals=[12,15,16,12];
 export class Renderer{
  constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});this.quality='auto';this.walk=0;this.run=0;this.clock=0;this.step=0;this.resScale=1;this.sampleTime=0;this.sampleFrames=0;this.slowRuns=0;this.fastRuns=0;this.resize();}
  setQuality(q){this.quality=q||'auto';this.resScale=1;this.sampleTime=this.sampleFrames=this.slowRuns=this.fastRuns=0;this.resize();}
  resize(){
    const [w,h]=canvasSize(this.canvas),narrow=w<640;
-   const max=({low:80,auto:94,medium:108,high:128})[this.quality]||94;
+   const dense=(this.quality==='medium'||this.quality==='high')&&this.resScale>.80;
+   const max=({low:111,auto:128,medium:150,high:175})[this.quality]||128;
    // Bound image-data writes even in tall portrait displays and adapt under sustained load.
-   const budget=({low:2700,auto:3300,medium:4200,high:6200})[this.quality]||3300;
-   const cap=Math.floor(Math.sqrt(budget*this.resScale*this.resScale*w/(h*.75)));
-   const cols=Math.max(28,Math.min(Math.floor(max*this.resScale),cap,Math.round(w/(narrow?7.2:9))));
-   const rows=Math.max(20,Math.round((h/w)*cols*.75));
-   if(w===this.W&&h===this.H&&this.cols===cols&&this.rows===rows)return;
+   const budget=dense?(this.quality==='high'?6200:4000):({low:4150,auto:5150,medium:6850,high:10000})[this.quality]||5150;
+   const cap=Math.floor(Math.sqrt(budget*this.resScale*this.resScale*w/(h*(CELLW/CELLH))));
+   const cols=Math.max(28,Math.min(Math.floor(max*this.resScale),cap,Math.round(w/(narrow?5.6:7.0))));
+   const rows=Math.max(20,Math.round((h/w)*cols*(CELLW/CELLH)));
+   if(w===this.W&&h===this.H&&this.cols===cols&&this.rows===rows&&this.dense===dense)return;
    this.W=w;this.H=h;this.cols=cols;this.rows=rows;this.cw=w/cols;this.ch=h/rows;this.narrow=narrow;
-   this.canvas.width=6*cols;this.canvas.height=8*rows;this.frame=this.ctx.createImageData(6*cols,8*rows);
+   this.dense=dense;this.rw=dense?8:CELLW;this.rh=dense?12:CELLH;if(dense)getFineAtlas();
+   this.canvas.width=this.rw*cols;this.canvas.height=this.rh*rows;this.frame=this.ctx.createImageData(this.rw*cols,this.rh*rows);
    this.pixels=new Uint32Array(this.frame.data.buffer);this.tiles=new Uint16Array(cols*rows);
-   this.depth=new Float32Array(cols);this.wallLo=new Int16Array(cols);this.wallHi=new Int16Array(cols);this.ctx.setTransform(6*cols/w,0,0,8*rows/h,0,0);
+   this.depth=new Float32Array(cols);this.wallLo=new Int16Array(cols);this.wallHi=new Int16Array(cols);this.ctx.setTransform(this.rw*cols/w,0,0,this.rh*rows/h,0,0);
    this.sceneList=[];this.skyCols=new Int16Array(cols);this.floorTop=new Int16Array(cols);
  }
  draw(state,dt=1/60){
@@ -654,7 +720,7 @@ export class Renderer{
    if(this.clock>this.step){this.resize();this.step=this.clock+1;}
    const {W,H,cols,rows,cw,ch,tiles}=this,p=state.player,t=state.time||this.clock,stage=state.stage||1;
    const theme=THEMES[stage]||THEMES[1],map=state.map,lite=this.quality==='low'||this.resScale<.82;
-   if(!lite&&(this.lightMap!==map||this.mapRevision!==state.mapRevision||this.lightStage!==stage)){this.field=lightField(map,stage);this.lightMap=map;this.mapRevision=state.mapRevision;this.lightStage=stage;}
+   if(this.lightMap!==map||this.mapRevision!==state.mapRevision||this.lightStage!==stage){this.field=lightField(map,stage);this.lightMap=map;this.mapRevision=state.mapRevision;this.lightStage=stage;}
    const field=this.field,fog=fogTiles[stage-1]||fogTiles[0];
    this.run+=(+(!!p.sprinting)-this.run)*Math.min(1,dt*7.5);
    const c=Math.cos(p.angle),s=Math.sin(p.angle),focal=Math.min(W*.85,H*.97)*(1-this.run*.085)/(this.narrow?1.02:1),fx=focal/cw,fy=focal/ch;
@@ -664,16 +730,20 @@ export class Renderer{
    const hz=rows*.48+bob+(p.pitch||0)*rows*.54, hrow=clamp(Math.ceil(hz),0,rows),sky=panorama[stage-1]||panorama[0];
    const tick=t*12|0, sunA=stage===3?.32:-.23, sunx=cols/2+Math.tan(sunA-p.angle)*fx,suny=hz-rows*.28;
    const seesSun=Math.cos(sunA-p.angle)>.75, rr=rows*(stage===3?.117:.075);
-   const tsky=stage===3?2:5,acc=theme.accent;
+   const tsky=stage===3?10:12,acc=theme.accent;
    for(let x=0;x<cols;x++){
      const side=(x+.5-cols/2)/fx,az=(Math.atan(side)+p.angle)/TAU;
      const k=((Math.floor(az*512)%512)+512)&511,sk=sky[k],skyH=hz-sk[0]*rows/150,farH=hz-sk[2]*rows/150,cloud=(wave[(k*2+tick/6|0)&255]+wave[(k*5+46)&255]);
      for(let y=0;y<hrow;y++){
        let id;const at=y*cols+x, v=hz-y,star=h32(k,y);
        if(stage===2){
-         const beam=Math.abs(((k+Math.floor(v*.65))%26)-13),line=(Math.floor(v*2.5)%14);
-         id=beam<2?idx(5,3,lid['/']):line<2?idx(5,2,lid['-']):idx(5,0,star>242?lid['.']:0);
-         if(line===0 && (k%16)<4)id=idx(4,5,lid['=']);
+         const dz=.94*fy/Math.max(.2,v),wx=p.x+dz*(c-s*side),wy=p.y+dz*(s+c*side),u=frac(wx),q=frac(wy);
+         const beam=Math.min(u,1-u),rib=Math.min(q,1-q),lamp=beam<.058&&((Math.floor(wy)&3)===1);
+         const shade=clamp(4-(dz*.35|0),1,4);
+         if(lamp)id=idx(15,Math.min(6,shade+2),lid['=']);
+         else if(beam<.11)id=idx(12,shade,lid['|']);
+         else if(rib<.07)id=idx(14,Math.max(1,shade-1),lid['-']);
+         else id=idx(13,Math.max(0,shade-2),lid[star>190?':':dz<3?'.':' ']);
        }else if(y>=skyH){
          const lamp=sk[1]&&Math.abs(y-skyH)<1;
          id=lamp?idx(3,5,lid['+']):((k&3)===0&&((y-(skyH|0))%3)===1)?idx(4,3,lid[':']):idx(tsky,2,y<skyH+1?lid['_']:(k%3===0?'|':' '));
@@ -681,10 +751,10 @@ export class Renderer{
          const d=((x-sunx)*.75)**2+(y-suny)**2,fog=clamp((3-v*7/rows)|0,0,3);
          if(seesSun&&d<rr*rr*1.12&&d>rr*rr*.68)id=idx(stage===3?8:10,stage===3?6:5,lid[(y&1)?'=':'-']);
          else if(seesSun&&d<rr*rr*.68)id=stage===3?idx(8,4+(y&1),lid[(y&1)?'=':' ']):idx(10,1,0);
-         else if(y>=farH)id=idx(stage===3?11:10,2,y<farH+1?lid['_']:0);
+         else if(y>=farH)id=idx(stage===3?10:13,2,y<farH+1?lid['_']:lid[' ']);
          else if(star>251)id=idx(tsky,4,star===255?lid['+']:lid['.']);
          else if(Math.abs(v-rows*.23-cloud*.045)<1.1&&cloud>1)id=idx(stage===3?8:10,stage===3?2:1,lid[star>210?'-':' ']);
-         else id=idx(stage===3?(fog>=2?8:2):10,fog,0);
+         else id=idx(stage===3?(fog>=2?16:10):12,fog,0);
        }
        tiles[at]=id;
      }
@@ -701,18 +771,24 @@ export class Renderer{
        if(kind==='='){
          if(stage===1){
            const rail=Math.min(Math.abs(v-.16),Math.abs(v-.84)),sleeper=u<.14||u>.92;
-           if(rail<Math.min(.12,.031+step*.25)){color=1;l=Math.min(6,lit+2);g=lid['='];}
-           else if(sleeper){color=4;l=Math.min(5,lit+1);g=lid['#'];}
-           else if(((u*8|0)+(v*6|0))%5===0){color=5;g=lid[':'];}else{l=Math.max(1,l-2);g=lid[';'];}
-         }else{color=5;const rim=u<.08||v<.08||u>.92||v>.92;g=rim?lid['=']:u*8%1<.30?lid['|']:lid[':'];if(rim){color=stage===3?7:8;l=Math.min(6,l+2);}else if(g===lid['|'])l=Math.min(6,l+1);}
+           if(rail<Math.min(.13,.044+step*.23)){color=12;l=Math.min(7,lit+(rail<.026?2:1));g=rail<.026?lid['=']:lid['-'];}
+           else if(sleeper){color=16;l=Math.min(5,lit+1);g=lid[u<.045?'=':'#'];}
+           else{color=13;const grain=((u*19|0)^(v*23|0))&7;l=Math.max(1,l-2+(grain===3?1:0));g=lid[grain===3?';':grain===5?':':'.'];}
+         }else{color=15;const rim=u<.08||v<.08||u>.92||v>.92;g=rim?lid['=']:u*8%1<.30?lid['|']:lid[':'];if(rim){color=12;l=Math.min(6,l+2);}else if(g===lid['|'])l=Math.min(6,l+1);}
        }else if(kind==='~'){
          const w=wave[((wx*27+wy*18+tick*2)|0)&255]+wave[((wy*41-tick*3)|0)&255];
-         color=stage===3?2:w>14?7:1;g=w>13?lid['~']:w>3?lid['-']:lid['.'];l=clamp(l+(w>14?2:-1),1,6);
+         color=w>14?15:13;g=w>13?lid['~']:w>3?lid['-']:lid['.'];l=clamp(l+(w>14?2:-1),1,6);
        }else if(u<Math.min(.12,.02+step*.14)||v<Math.min(.12,.02+step*.14)){l=Math.max(2,l);g=(u<v)?lid['|']:lid['-'];}
        else if(((tx+ty*3)&3)===0 && u>.25 && u<.75 && v>.33 && v<.7){color=5;l=Math.max(1,l-1);g=lid['='];}
-       else{l=Math.max(0,l-2+floorLuma);g=((u*7|0)+(v*9|0))%6===0?lid[':']:lid['.'];}
-       const lux=lite?0:lightAt(field,wx,wy),power=lux&3,shade=(lux&4)?1:0;
-       if(power){l=clamp(l+(power+1>>1)-shade,0,7);if(power===3&&kind==='.'&&l>=4)color=lightPals[lux>>3];}
+       else{
+         const grit=((u*31|0)^((v*29|0)*3)^tx*5^ty)&15,patch=((tx*13+ty*7)&3);
+         const worn=patch===1&&Math.abs(u-.52)+Math.abs(v-.46)<.55;
+         color=worn?14:theme.floor;
+         l=Math.max(0,l-2+floorLuma-(worn?1:0)+(grit===1?1:0));
+         g=d<3.0?lid[grit===1?'-':grit<5?';':grit<10?':':'.']:lid[grit<4?':':'.'];
+       }
+       const lux=kind?field.data[(ty*4+(v*4|0))*field.w+tx*4+(u*4|0)]||0:0,power=lux&3,shade=(lux&4)?1:0;
+       if(power){const dither=((u*13|0)^(v*11|0))&1;l=clamp(l+(power+dither>>1)-shade,0,7);}
        else if(shade&&l>1)l--;
        if(lite&&d>8)l=Math.max(0,l-1);const tile=idx(color,l,g);tiles[at+x]=depthFog?depthFog[tile]:tile;
      }
@@ -725,8 +801,8 @@ export class Renderer{
      const lo=Math.max(0,Math.floor(top)),hi=Math.min(rows,Math.ceil(bot)),u=r.u,edge=Math.min(u,1-u);
      this.wallLo[x]=lo;this.wallHi[x]=hi;
      const varn=h32(r.x,r.y)%4,tex=materials[stage+r.type+varn]||materials[stage+'#'+varn];
-     const dx=c-s*offset,dy=s+c*offset,lux=lite?0:lightAt(field,p.x+dx*(d-.1),p.y+dy*(d-.1)),power=lux&3;
-     const directional=r.side?(dy>0?0:1):(dx>0?1:-1),base=clamp(5-(d*.29|0)+directional+power+Math.round(flash)-(edge<.065?1:0),1,7);
+     const dx=c-s*offset,dy=s+c*offset,lux=lightAt(field,p.x+dx*(d-.1),p.y+dy*(d-.1)),power=lux&3;
+     const directional=r.side?(dy>0?0:1):(dx>0?1:-1),base=clamp((stage===2?4:5)-(d*.29|0)+directional+(power>>1)+Math.round(flash)-(edge<.065?1:0),1,7);
      const qu=clamp((u*TEXW)|0,0,TEXW-1),uv=base*TEXA+qu,depthFog=lite?null:d>13?fog[1]:d>6.5?fog[0]:null;
      for(let y=lo;y<hi;y++){
        const qv=clamp(((y+.5-top)/dh*TEXH)|0,0,TEXH-1);
@@ -779,9 +855,13 @@ export class Renderer{
          const lit=e.flash>0&&e.alive?7:role===3?7:role===4?6:role===2?6:role===1?5:3;
          let col=role===3?chargeRole:role===2?(e.type==='shade'?2:e.type==='boss'?4:e.type==='warden'?3:1):tint;
          // Close silhouettes carry material contrast; distant ones stay bright enough to read.
-         const level=f?clamp(lit-(d>9&&role<2?1:0)+(e.flash>0&&e.alive?1:0),1,7):(e.flash>0?7:g===lid['O']||g===lid['@']?7:g===lid['#']?4:6);
+         const bevel=f&&role<2?(xx<tw*.38&&yy<th*.68?1:xx>tw*.73?-1:0):0;
+         const level=f?clamp(lit+bevel-(d>9&&role<2?1:0)+(e.flash>0&&e.alive?1:0),1,7):(e.flash>0?7:g===lid['O']||g===lid['@']?7:g===lid['#']?4:6);
          if(f&&a&&role===2&&e.type==='brute')col=4;
          if(role===4)col=e.weaponVariant==='needle'?7:e.weaponVariant==='burst'?8:11;
+         if(carrier&&role<2)col=role===1?5:13;
+         if(a&&role===1&&e.type!=='shade')col=e.type==='brute'?16:5;
+         if(!a&&!carrier&&!pickup&&!target&&!e.active&&(e.type==='terminal'||e.type==='generator'||e.type==='crate'||e.type==='door'||e.type==='switch'||e.type==='beacon')){if(g===lid['#']||g===lid['%']||g===lid['|']||g===lid['-']||g===lid['='])col=e.type==='crate'?16:12;}
          if(carrier&&role===3)col=e.flightState==='drop'?4:e.flightState==='disabled'?3:(Math.floor(t*4)&1)?7:3;
          const tile=idx(col,level,g);tiles[y*cols+x]=lite?tile:d>13?fog[1][tile]:d>6.5?fog[0][tile]:tile;
        }
@@ -814,11 +894,20 @@ export class Renderer{
      }
    }
    if(state.effects?.length)worldEffects(this,state.effects,p,c,s,fx,fy,hz,t);
-   const pix=this.pixels,stride=cols*6;
-   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-     let si=tiles[y*cols+x]*48,j=y*8*stride+x*6;
-     for(let yy=0;yy<8;yy++,j+=stride){
-       pix[j]=atlas[si++];pix[j+1]=atlas[si++];pix[j+2]=atlas[si++];pix[j+3]=atlas[si++];pix[j+4]=atlas[si++];pix[j+5]=atlas[si++];
+   const pix=this.pixels,stride=cols*this.rw;
+   if(this.dense){
+     const fine=getFineAtlas();
+     for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+       let si=tiles[y*cols+x]*96,j=y*12*stride+x*8;
+       for(let yy=0;yy<12;yy++,j+=stride){
+         pix[j]=fine[si++];pix[j+1]=fine[si++];pix[j+2]=fine[si++];pix[j+3]=fine[si++];
+         pix[j+4]=fine[si++];pix[j+5]=fine[si++];pix[j+6]=fine[si++];pix[j+7]=fine[si++];
+       }
+     }
+   }else for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+     let si=tiles[y*cols+x]*TILEPIX,j=y*CELLH*stride+x*CELLW;
+     for(let yy=0;yy<CELLH;yy++,j+=stride){
+       pix[j]=atlas[si++];pix[j+1]=atlas[si++];pix[j+2]=atlas[si++];pix[j+3]=atlas[si++];
      }
    }
    this.ctx.putImageData(this.frame,0,0);

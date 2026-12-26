@@ -8,8 +8,7 @@ const solid='#12345D';
 const obj=(type,x,y,label='',id='')=>({type,x:x+.5,y:y+.5,label,id});
 export const WEAPONS=Object.freeze({
  pistol:{id:'pistol',name:'VEIL-9',mag:10,damage:38,range:9,delay:.24,spread:.09,targets:1,reload:1.05,description:'Лёгкое, точное игровое оружие'},
- scattergun:{id:'scattergun',name:'FROST-12',mag:5,damage:82,range:5.6,delay:.66,spread:.38,targets:3,reload:1.5,description:'Широкий сектор, ближняя дистанция'},
- carbine:{id:'carbine',name:'ARC-4',mag:20,damage:29,range:10,delay:.15,spread:.085,targets:1,reload:1.35,description:'Быстрые последовательные импульсы'}
+ carbine:{id:'carbine',name:'ARC-4',mag:20,damage:36,range:10,delay:.15,spread:.085,targets:1,reload:1.35,description:'Быстрые последовательные импульсы'}
 });
 const arm=(id,x,y)=>({...obj('weapon',x,y,WEAPONS[id].name),weaponId:id});
 const ammo=(id,x,y,amount)=>({...obj('ammo',x,y,'Запас '+WEAPONS[id].name),weaponId:id,amount});
@@ -28,21 +27,21 @@ export const LEVELS=[
   ],[obj('terminal',13,7,'Пульт грузовых ворот','crank'),obj('door',17,7,'Грузовые ворота'),obj('exit',21,7,'Лифт в насосную'),
     obj('log',4,5,'Билет диспетчера'),obj('crate',8,6,'Ящик с резервом'),obj('med',14,11,'Аптечка'),arm('pistol',6,7),ammo('pistol',11,7,40),obj('med',19,9,'Аптечка'),
     obj('shade',15,3),obj('shade',12,12),obj('drone',16,5),obj('warden',19,4),obj('drone',20,8),obj('carrier',13,8,'Небесный дозор')]),
-  district('Насосная № 6','Рабочий дрон за переборкой. Достаньте плавкий ключ из аварийного шкафа.',22,17,[2,3],[
+  district('Насосная № 6','У входа лежит ARC-4. Рабочий дрон за переборкой; ключ в аварийном шкафу.',22,17,[2,3],[
     [2,6,17,3,'~'],[8,6,2,3,'='],[15,6,2,3,'='],[1,10,20,1,'2'],[5,2,2,3,'2'],[11,2,2,2,'2'],
     [3,12,2,2,'4'],[11,12,2,3,'2'],[16,12,1,2,'2']
   ],[obj('crate',8,3,'Аварийный шкаф','fuse'),obj('generator',17,5,'Насос аварийной откачки','pump'),
     obj('door',9,10,'Переборка'),obj('loot',8,13,'Ремонтный дрон ИВА','rescue'),obj('exit',18,14,'Технический подъёмник'),
-    obj('log',2,5,'Вахтенный журнал'),arm('scattergun',4,3),ammo('scattergun',10,5,23),ammo('pistol',17,4,20),ammo('scattergun',14,14,12),
+    obj('log',2,5,'Вахтенный журнал'),arm('carbine',4,3),ammo('carbine',10,5,45),ammo('pistol',17,4,20),ammo('carbine',14,14,35),
     obj('warden',14,7),obj('shade',14,4),obj('drone',18,9),obj('shade',5,14),obj('brute',17,13),obj('drone',18,15),
-    ammo('scattergun',9,8,12),obj('med',10,12,'Аптечка'),obj('med',17,14,'Аптечка'),obj('carrier',15,5,'Небесный дозор')]),
+    ammo('carbine',9,8,30),obj('med',10,12,'Аптечка'),obj('med',17,14,'Аптечка'),obj('carrier',15,5,'Небесный дозор')]),
   district('Реактор рассвета','Крыша открыта ветру. Установите спасённого дрона на маяк, чтобы вызвать кабину.',25,19,[3,9],[
     [2,8,21,3,'='],[1,3,23,1,'~'],[1,15,23,1,'~'],[5,3,2,1,'='],[18,15,2,1,'='],
     [7,5,3,2,'5'],[15,5,3,2,'5'],[7,12,3,2,'5'],[15,12,3,2,'5'],[12,7,1,1,'5'],[12,11,1,1,'5'],
     [21,1,1,17,'3']
   ],[obj('beacon',12,9,'Крыша: аварийный маяк','beacon'),obj('switch',17,9,'Резервная линия','boost'),obj('door',21,9,'Люк кабины'),
     obj('exit',23,9,'Эвакуационная кабина'),obj('log',5,6,'Последняя смена'),obj('med',18,11,'Аптечка'),
-    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),arm('carbine',5,9),ammo('carbine',11,9,85),ammo('carbine',18,9,40),ammo('scattergun',10,10,10),
+    obj('crate',5,11,'Ящик с резервом'),obj('hazard',14,9,'Разряд пола'),arm('carbine',5,9),ammo('carbine',11,9,85),ammo('carbine',18,9,40),ammo('pistol',10,10,30),
     obj('med',10,6,'Аптечка'),obj('med',20,10,'Аптечка'),
     obj('boss',18,5),obj('drone',15,14),obj('warden',12,5),obj('brute',16,10),obj('shade',11,13),obj('drone',20,6),obj('shade',20,13),obj('warden',23,12),obj('carrier',13,9,'Небесный дозор')])
 ];
@@ -370,9 +369,9 @@ export class Game {
     const id=e.weaponId, slot=this.loadout[id];if(!slot)return false;
     if(e.type==='weapon'){
       const fresh=!slot.owned;
-      if(fresh){slot.owned=true;slot.ammo=this.weaponId===id?slot.ammo:WEAPONS[id].mag;slot.reserve+=WEAPONS[id].mag*2;this.selectWeapon(id);}
-      else slot.reserve+=WEAPONS[id].mag;
-      this.notify('Найдено оружие: '+WEAPONS[id].name,2.1);
+      if(fresh){slot.owned=true;slot.ammo=this.weaponId===id?slot.ammo:WEAPONS[id].mag;slot.reserve=Math.min(150,slot.reserve+WEAPONS[id].mag*2);this.selectWeapon(id);}
+      else slot.reserve=Math.min(150,slot.reserve+WEAPONS[id].mag);
+      this.notify(fresh?'Найдено оружие: '+WEAPONS[id].name:'Дополнительный запас: '+WEAPONS[id].name,2.1);
       this.emit('weapon-pickup',{weaponId:id,x:e.x,y:e.y});
     }else{
       slot.reserve=Math.min(150,slot.reserve+e.amount);
@@ -392,7 +391,7 @@ export class Game {
     }
     slot.ammo--;
     p.flash=.24;this.pulseCooldown=w.delay;
-    this.toolState('pulse');p.tool.kick=w.id==='scattergun'?1:w.id==='carbine'?.72:1;p.tool.heat=Math.min(1,p.tool.heat+.27);p.tool.ready=false;p.tool.charge=0;
+    this.toolState('pulse');p.tool.kick=w.id==='carbine'?.72:1;p.tool.heat=Math.min(1,p.tool.heat+.27);p.tool.ready=false;p.tool.charge=0;
     const shots = [];
     for (const e of this.entities) {
       if (!e.alive || (!this.isHostile(e)&&e.type!=='crate'&&e.type!=='carrier')) continue;
@@ -408,10 +407,10 @@ export class Game {
         e.hp-=w.damage;e.flash=.2;this.effect('impact',{x:e.x,y:e.y,kind:'carrier'},.24);
         if(e.hp<=0)this.disableCarrier(e);continue;
       }
-      const strength=w.id==='scattergun'?w.damage*(i?.55:d<3.6?1:.69):w.damage;
+      const strength=w.damage;
       e.hp-=strength;
       const heavy=e.type==='brute'||e.type==='boss',
-        interrupt=w.id==='scattergun'||(!heavy&&e.staggerLock<=0)||(strength>55&&e.staggerLock<=0);
+        interrupt=!heavy&&e.staggerLock<=0;
       e.flash=.24;e.stun=interrupt?(w.id==='carbine'?.13:.34):.10;
       if(interrupt){e.charge=0;e.recovery=0;e.attackTime=0;e.cooldown=Math.max(e.cooldown,.42);e.staggerLock=.72;}
       e.hitDX=Math.cos(p.angle);e.hitDY=Math.sin(p.angle);
@@ -431,9 +430,6 @@ export class Game {
     const tx=target?target.x:p.x+dx*length,ty=target?target.y:p.y+dy*length;
     p.tool.contact=target?1:0;
     this.effect('pulse',{x:p.x,y:p.y,tx,ty,kind:target?.type||'air',weaponId:this.weaponId},.16);
-    if(w.id==='scattergun')for(const {e} of shots.slice(1,w.targets)){
-      this.effect('pulse',{x:p.x,y:p.y,tx:e.x,ty:e.y,kind:e.type,weaponId:w.id},.13);
-    }
     this.emit('pulse',{hit:shots.length>0,x:p.x,y:p.y,tx,ty,weaponId:this.weaponId});
     return true;
   }

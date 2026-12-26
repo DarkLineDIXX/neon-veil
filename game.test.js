@@ -88,6 +88,13 @@ function run(useBoost,step=1/60){
        tx+=dx;ty+=dy;break;
      }
    }
+   // The V7 bot demonstrates the arcade danger markers rather than tanking all damage.
+   const danger=g.actors.find(e=>e.alive&&e.charge>0&&e.charge<.40&&Math.hypot(p.x-e.aimX,p.y-e.aimY)<1.4);
+   if(danger){
+     const away=Math.atan2(p.y-danger.y,p.x-danger.x),opts=[away+Math.PI/2,away-Math.PI/2,away];
+     const dodge=opts.find(a=>!wall(g.map,p.x+Math.cos(a)*1.6,p.y+Math.sin(a)*1.6));
+     if(dodge!==undefined){tx=p.x+Math.cos(dodge)*1.6;ty=p.y+Math.sin(dodge)*1.6;}
+   }
    const dir=Math.atan2(ty-p.y,tx-p.x);
    const enemy=g.actors.filter(e=>e.alive&&dist(e,p)<6.8&&visible(g.map,p.x,p.y,e.x,e.y)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
    const aim=enemy?Math.atan2(enemy.y-p.y,enemy.x-p.x):dir;
@@ -96,12 +103,12 @@ function run(useBoost,step=1/60){
      if(g.ammo===0&&g.reserve===0){const next=Object.keys(g.loadout).find(id=>g.loadout[id].owned&&(g.loadout[id].ammo+g.loadout[id].reserve)>0);if(next)g.selectWeapon(next);}
      g.pulse();
    }
-   const theta=dir-(p.angle+look),mag=target?Math.min(1,Math.hypot(tx-p.x,ty-p.y)/(4*step)):0;
+   const theta=dir-(p.angle+look),mag=(target||danger)?Math.min(1,Math.hypot(tx-p.x,ty-p.y)/(4*step)):0;
    g.tick(step,{forward:Math.cos(theta)*mag,strafe:Math.sin(theta)*mag,look,sprint:p.energy>26});
    assert.ok(!wall(g.map,p.x,p.y));assert.ok(p.energy>=0);
  }
  assert.equal(g.status,'victory','failed at '+g.stage+' '+g.objective+' '+g.player.x+','+g.player.y+' HP '+g.player.hp);
- assert.equal(g.stagesCleared,3);assert.equal(events.filter(n=>n==='door').length,3);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.scattergun.owned);assert.ok(g.loadout.carbine.owned);assert.ok(events.filter(e=>e==='reinforcement').length>=2);
+ assert.equal(g.stagesCleared,3);assert.equal(events.filter(n=>n==='door').length,3);assert.ok(events.includes('enemy-alert'));assert.ok(g.loadout.carbine.owned);assert.ok(events.filter(e=>e==='reinforcement').length>=2);
 }
 test('entire campaign survives at 60Hz, no optional power assist',()=>run(false));
 test('entire campaign survives at 30Hz with optional power assist',()=>run(true,1/30));
@@ -135,11 +142,12 @@ test('hostile locomotion, attack state, stagger and dissolve are persistent, not
  advance(g,18);assert.notEqual(w.anim,'hurt');assert.ok(g.player.hp===100&&aimY===4.5);
 });
 
-test('three weapon types only, unlocks, counted ammo, reload, switch and persistence',()=>{
+test('two weapon types only, unlocks, counted ammo, reload, switch and persistence',()=>{
  const g=play(),events=[];g.onEvent=(name,detail)=>events.push({name,detail});
- assert.deepEqual(Object.keys(g.loadout),['pistol','scattergun','carbine']);
+ assert.deepEqual(Object.keys(g.loadout),['pistol','carbine']);
+ for(let i=0;i<LEVELS.length;i++)for(const e of loadLevel(i).entities)if(e.weaponId)assert.ok(['pistol','carbine'].includes(e.weaponId));
  assert.equal(g.weaponId,'pistol');assert.equal(g.player.weapon,'pistol');assert.equal(g.ammo,10);assert.equal(g.reserve,30);
- assert.equal(g.selectWeapon('carbine'),false);assert.equal(g.selectWeapon('pulse'),false);assert.equal(g.selectWeapon('__proto__'),false);
+ assert.equal(g.selectWeapon('carbine'),false);assert.equal(g.selectWeapon('pulse'),false);assert.equal(g.selectWeapon('scattergun'),false);assert.equal(g.selectWeapon('__proto__'),false);
  assert.ok(g.pulse());assert.equal(g.ammo,9);assert.equal(g.pulse(),false);assert.equal(g.ammo,9);
  assert.ok(g.reload());assert.equal(g.player.tool.state,'reload');assert.equal(g.pulse(),false);
  advance(g,18);assert.ok(g.player.tool.progress>0&&g.reloadTime>0);advance(g,50);assert.equal(g.ammo,10);assert.equal(g.reserve,29);
@@ -147,17 +155,17 @@ test('three weapon types only, unlocks, counted ammo, reload, switch and persist
  assert.equal(gear.alive,false);assert.equal(g.reserve,39);
  at(g,'crank');g.interact();at(g,'exit');g.interact();
  assert.equal(g.weaponId,'pistol');assert.equal(g.ammo,10);assert.equal(g.reserve,39);
- const scatter=g.entities.find(e=>e.type==='weapon');Object.assign(g.player,{x:scatter.x,y:scatter.y});g.tick(.01);
- assert.equal(g.weaponId,'scattergun');assert.ok(g.loadout.scattergun.owned);assert.equal(g.ammo,5);
- const supply=g.entities.find(e=>e.type==='ammo'&&e.weaponId==='scattergun');Object.assign(g.player,{x:supply.x,y:supply.y});g.tick(.01);
- assert.equal(g.reserve,33);assert.equal(supply.alive,false);
- const slot=g.loadout.scattergun;slot.ammo=0;g.pulseCooldown=0;assert.equal(g.pulse(),false);assert.ok(g.reloadTime>0);
- advance(g,15);assert.ok(g.selectWeapon('pistol'));assert.equal(g.reloadTime,0);assert.equal(slot.ammo,0);assert.equal(slot.reserve,33);
- assert.ok(g.cycleWeapon());assert.equal(g.weaponId,'scattergun');g.pulseCooldown=0;assert.equal(g.pulse(),false);
- advance(g,92);assert.equal(g.ammo,5);assert.equal(g.reserve,28);
+ const carbine=g.entities.find(e=>e.type==='weapon');Object.assign(g.player,{x:carbine.x,y:carbine.y});g.tick(.01);
+ assert.equal(g.weaponId,'carbine');assert.equal(g.ammo,20);
+ const supply=g.entities.find(e=>e.type==='ammo'&&e.weaponId==='carbine');Object.assign(g.player,{x:supply.x,y:supply.y});g.tick(.01);
+ assert.equal(g.reserve,85);assert.equal(supply.alive,false);
+ const slot=g.loadout.carbine;slot.ammo=0;g.pulseCooldown=0;assert.equal(g.pulse(),false);assert.ok(g.reloadTime>0);
+ advance(g,15);assert.ok(g.selectWeapon('pistol'));assert.equal(g.reloadTime,0);assert.equal(slot.ammo,0);assert.equal(slot.reserve,85);
+ assert.ok(g.cycleWeapon());assert.equal(g.weaponId,'carbine');g.pulseCooldown=0;assert.equal(g.pulse(),false);
+ advance(g,92);assert.equal(g.ammo,20);assert.equal(g.reserve,65);
  slot.ammo=0;slot.reserve=0;assert.equal(g.pulse(),false);assert.ok(events.some(e=>e.name==='dry'));
  assert.ok(events.some(e=>e.name==='reload-complete'));assert.ok(events.some(e=>e.name==='weapon-pickup'));
- g.restart();assert.equal(g.weaponId,'pistol');assert.equal(g.loadout.scattergun.owned,false);assert.equal(g.ammo,10);
+ g.restart();assert.equal(g.weaponId,'pistol');assert.equal(g.loadout.carbine.owned,false);assert.equal(g.ammo,10);
 });
 test('only actual sprint movement consumes stamina; exhaustion requires recovery and release',()=>{
  const g=play();for(const e of g.actors)e.alive=false;const p=g.player;

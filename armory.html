@@ -1,25 +1,25 @@
 <!doctype html><html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEON VEIL • Осмотр снаряжения</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEON VEIL V7 • Осмотр снаряжения</title>
 <style>
 :root{color-scheme:dark;font-family:ui-monospace,Consolas,monospace;color:#e8def9;background:#0b0a12}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px}
 main{width:min(1024px,100%);border:1px solid #59476b;background:#15101f}header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid #59476b;font-size:12px;letter-spacing:.1em}
 a{color:#9cf9e4;text-decoration:none}h1{font:900 clamp(28px,6vw,55px)/1 system-ui,sans-serif;margin:0;letter-spacing:-.08em}p{margin:.5rem 0 0;font-size:13px;color:#c0afd5}section{position:relative;padding:18px}
 #stage{position:relative;overflow:hidden;height:clamp(320px,52vw,535px);margin-top:14px;border:1px solid #4b3e60;background:radial-gradient(ellipse at 40% 20%,#272040,#080a16 75%);}
-#stage:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 25px,#9182c220 25px 26px),repeating-linear-gradient(0deg,transparent 0 18px,#9182c220 18px 19px);mask-image:linear-gradient(#000,transparent 70%);pointer-events:none}
+#stage:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8px,#9182c216 8px 9px),repeating-linear-gradient(0deg,transparent 0 7px,#9182c216 7px 8px);mask-image:linear-gradient(#000,transparent 92%);pointer-events:none}
 #model{position:absolute;bottom:0;right:0;width:100%;height:100%}#label{position:absolute;top:12px;left:12px;font-size:12px;color:#a2f1df}.controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
 button{font:inherit;font-size:12px;font-weight:bold;border:1px solid #5b4b71;background:#201829;color:#e8def9;padding:10px 12px;cursor:pointer}button[aria-pressed=true],button:hover{border-color:#83efd8;color:#a6ffeb;background:#243e40}
 small{color:#a99bbf;display:block;margin-top:12px;font-size:11px}
 </style></head>
-<body><main><header><span>DARKLINE // NEON VEIL · NV–06</span><a href="./play-v06.html">← В игру</a></header><section>
-<h1>Осмотр снаряжения</h1><p>Визуальные позы, текстуры рук и анимации. Все три игровых предмета доступны для просмотра.</p>
+<body><main><header><span>DARKLINE // NEON VEIL · NV–07</span><a href="./play-v07.html">← В игру</a></header><section>
+<h1>Осмотр снаряжения</h1><p>Визуальные позы, текстуры рук и анимации. Два игровых предмета доступны для просмотра. Клавиши 1, 2 или Q.</p>
 <div id="stage"><canvas id="model" aria-label="Игровая модель"></canvas><span id="label">VEIL-9</span></div>
-<div class="controls"><button data-weapon="pistol" aria-pressed="true">VEIL-9</button><button data-weapon="scattergun">FROST-12</button><button data-weapon="carbine">ARC-4</button><button id="gesture">Перезарядка</button><button id="walk" aria-pressed="false">Бег</button><button id="flash">Эффект выстрела</button></div>
+<div class="controls"><button data-weapon="pistol" aria-pressed="true" aria-label="VEIL-9">VEIL-9</button><button data-weapon="carbine" aria-pressed="false" aria-label="ARC-4">ARC-4</button><button id="gesture">Перезарядка</button><button id="walk" aria-pressed="false">Бег</button><button id="flash">Эффект выстрела</button></div>
 <small id="status">Загружаю кадры…</small></section></main>
 <script type="module">
-import {Viewmodel} from './viewmodel.js?v=0.6.0';
+import {Viewmodel} from './viewmodel.js?v=0.7.0';
 const canvas=document.getElementById('model'),model=new Viewmodel(canvas);
-const names={pistol:'VEIL-9',scattergun:'FROST-12',carbine:'ARC-4'};
+const names={pistol:'VEIL-9',carbine:'ARC-4'};
 const player={angle:0,moving:0,stride:0,strafe:0,sprinting:false,tool:{state:'idle',progress:1}};
 const game={status:'playing',weaponId:'pistol',player,stage:1};let run=false,startReload=0,last=0;
 document.querySelectorAll('[data-weapon]').forEach(el=>el.addEventListener('click',()=>{
@@ -29,6 +29,7 @@ document.querySelectorAll('[data-weapon]').forEach(el=>el.addEventListener('clic
 document.getElementById('gesture').addEventListener('click',()=>{startReload=performance.now();player.tool.state='reload';player.tool.progress=0;model.event('reload',{weaponId:game.weaponId})});
 document.getElementById('walk').addEventListener('click',e=>{run=!run;e.target.setAttribute('aria-pressed',String(run))});
 document.getElementById('flash').addEventListener('click',()=>model.event('pulse',{weaponId:game.weaponId,hit:false}));
+addEventListener('keydown',e=>{if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||''))return;const pick=e.code==='Digit1'?'pistol':e.code==='Digit2'?'carbine':e.code==='KeyQ'?game.weaponId==='pistol'?'carbine':'pistol':null;if(pick){e.preventDefault();document.querySelector('[data-weapon="'+pick+'"]').click()}});
 function frame(now){let dt=Math.min(.05,last?(now-last)/1000:0);last=now;player.moving=run?1:0;player.sprinting=run;player.stride+=dt*(run?12:0);
  if(startReload>0){player.tool.progress=Math.min(1,(now-startReload)/1400);if(player.tool.progress>=1){player.tool.state='idle';startReload=0;model.event('reload-complete',{weaponId:game.weaponId})}}
  model.draw(game,dt);requestAnimationFrame(frame);}

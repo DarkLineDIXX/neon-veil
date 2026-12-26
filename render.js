@@ -1,19 +1,25 @@
 /* NEON VEIL • phosphor renderer. Geometry -> small RGBA/depth FBO -> glyph screen.
    The atlas is an original hand-pixelled ramp, not a font or a downloaded texture.
    No per-glyph JS work. World sectors and model poses persist in GPU buffers. */
-import {Renderer as SoftwareRenderer} from './render-fallback.js?v=0.6.0';
-import {world,model,palette} from './render-mesh.js?v=0.6.0';
+import {Renderer as SoftwareRenderer} from './render-fallback.js?v=0.7.0';
+import {world,model,palette} from './render-mesh.js?v=0.7.0';
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),Q=['low','medium','high'];
 const VSC=`attribute vec3 aPos,aColor;attribute float aMat;
  uniform vec4 uObj;uniform float uAngle;uniform vec4 uCam;uniform vec4 uView;uniform float uPitch;uniform float uDissolve;
- varying vec3 vCol,vPos;varying float vMat,vDepth,vFlash;varying float vDiscard;
+ varying vec3 vCol,vPos,vLocal;varying float vMat,vDepth,vFlash;varying float vDiscard;
  void main(){float c=cos(uAngle),s=sin(uAngle);vec2 pt=vec2(c*aPos.x-s*aPos.z,s*aPos.x+c*aPos.z)*uObj.w+uObj.xz;
  vec3 w=vec3(pt.x,aPos.y*uObj.w+uObj.y,pt.y);vec2 dd=pt-uCam.xz;
  float zz=dot(dd,uView.xy),xx=dot(dd,vec2(-uView.y,uView.x)),yy=w.y-uCam.y;
  float cp=cos(uPitch),sp=sin(uPitch);vec3 eye=vec3(xx,yy*cp-zz*sp,zz*cp+yy*sp);
  gl_Position=vec4(eye.x*uView.z,eye.y*uView.w,1.00117*eye.z-.07004,eye.z);
- vMat=aMat;vCol=aColor;vPos=w;vDepth=max(0.,eye.z);vFlash=uCam.w;vDiscard=uDissolve;}`;
-const FSC=`precision mediump float;varying vec3 vCol,vPos;varying float vMat,vDepth,vFlash;varying float vDiscard;uniform vec3 uFog,uGlow;uniform float uTime;
+ vMat=aMat;vCol=aColor;vPos=w;vLocal=aPos;vDepth=max(0.,eye.z);vFlash=uCam.w;vDiscard=uDissolve;}`;
+const FSC=`precision mediump float;varying vec3 vCol,vPos,vLocal;varying float vMat,vDepth,vFlash;varying float vDiscard;uniform vec3 uFog,uGlow;uniform float uTime;uniform sampler2D uMaterial;
+ // Four packed 64px material maps. Object-local coordinates prevent swimming
+ // textures on moving actors; environment coords retain architectural tiling.
+ vec3 matSample(vec2 uv,vec2 tile){
+   vec2 a=(tile*64.+vec2(1.)+fract(uv)*61.)/128.;
+   return texture2D(uMaterial,a).rgb;
+ }
  void main(){vec3 col=vCol;
  if(vDiscard>.001){
   vec3 q=fract(floor(vPos*29.0)*vec3(.316,.611,.819));
@@ -27,6 +33,16 @@ const FSC=`precision mediump float;varying vec3 vCol,vPos;varying float vMat,vDe
  if(vMat>8.5){
     gl_FragColor=vec4(mix(uFog,col,fade),vMat<9.5?.28:.12);return;
  }
+ if(vMat<2.5||vMat>3.5){
+   bool floorTile=vMat>.5&&vMat<1.5,metal=vMat>5.5&&vMat<7.5;
+   vec2 uv=floorTile?vLocal.xz*.93:vec2(vLocal.x+vLocal.z,vLocal.y)*1.7;
+   vec2 tile=floorTile?vec2(0.,0.):metal?vec2(1.,0.):vMat>1.5&&vMat<2.5?vec2(0.,1.):vec2(1.,1.);
+   vec3 tex=matSample(uv,tile);
+   float detail=1.-smoothstep(8.,31.,vDepth);
+   col*=mix(1.,.59+.86*tex.r,detail);
+   col+=col*tex.g*.31*detail;
+   col=mix(col,col*vec3(1.23,.80,.59),tex.b*.31*detail);
+ }
  if(vMat>.5&&vMat<1.5){vec2 uv=fract(vPos.xz);float d=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
  float seam=smoothstep(.010,.032,d); col*=mix(.30,1.,seam);
  vec2 grain=floor(vPos.xz*33.);
@@ -37,20 +53,21 @@ const FSC=`precision mediump float;varying vec3 vCol,vPos;varying float vMat,vDe
  col*=1.-.12*skid;
  // Broad mineral sheen, stronger where baked local fixtures illuminate the tiles.
  float grazing=clamp(vDepth*.12,0.,1.);
- float wet=step(.61,fract(vPos.x*.27+vPos.z*.192));
- col+=col*wet*grazing*(.09+.14*pat);
+ float wet=smoothstep(.52,.75,fract(vPos.x*.27+vPos.z*.192));
+ col+=col*wet*grazing*(.16+.18*pat);
  float line=1.-smoothstep(.012,.032,abs(uv.x-.18));float guide=step(.54,fract(vPos.z*.25));col+=uGlow*(line*guide*.11);
  }else if(vMat>1.5&&vMat<2.5){float s=fract(vPos.y*3.); col*=.80+.20*smoothstep(.00,.065,s);
   float stipple=fract(floor(vPos.x*31.)*.38+floor(vPos.y*47.)*.17+floor(vPos.z*31.)*.61);
   float weather=fract(floor(vPos.x*5.)*.392+floor(vPos.z*5.)*.688);
   float grime=1.-smoothstep(.04,.35,vPos.y);
-  col*=.89+.13*stipple-.17*grime;
+  col*=.88+.17*stipple-.22*grime;
   col=mix(col,col*vec3(1.15,.86,.68),weather*.14*grime);
  }else if(vMat>7.5){
   // Glazing: a narrow moving horizontal sheen over a dark glass surface.
   float glint=.12*smoothstep(.91,.99,fract(vPos.y*4.+vPos.x*.07));
   float camShift=clamp(vDepth*.035,0.,.20);
-  col=col*(.92+camShift)+uGlow*glint;
+  col=col*(.87+camShift)+uGlow*glint;
+  col+=uFog*.18*(1.-smoothstep(.035,.2,abs(fract(vPos.y*1.35+vPos.x*.079)-.45)));
  }else if(vMat>6.5){
   // Machined edges and railway tops.
   float grain=fract((vPos.x+vPos.z)*50.);
@@ -89,14 +106,18 @@ const FP=`precision mediump float;varying vec2 vUV;uniform sampler2D uScene,uAtl
  void main(){vec2 uv=vUV;vec2 cell=uv*uGrid,unit=1./uGrid,mid=(floor(cell)+.5)*unit;
  vec3 base=scene(mid),fine=scene(uv);float L=lum(base);
  // Fixed atlas ramp and sub-cell shading retain model contours, even on narrow phone screens.
- float idx=clamp(floor(pow(max(0.,L),.70)*14.8),0.,14.);
- vec2 sub=fract(cell);vec2 maskUV=vec2((idx+(floor(sub.x*6.)+.5)/6.)/16.,(floor(sub.y*8.)+.5)/8.);
+ float idx=clamp(floor(pow(max(0.,L),.66)*15.1),0.,14.);
+ float rnd=fract(floor(cell.x)*.618033+floor(cell.y)*.381967+fract(floor(cell.x*.25)*.413));
+ float bank=floor(rnd*3.);
+ vec2 sub=fract(cell);vec2 maskUV=vec2((idx+(floor(sub.x*6.)+.5)/6.)/16.,(bank*8.+floor(sub.y*8.)+.5)/24.);
  float ink=texture2D(uAtlas,maskUV).r;
  float distanceToCenter=dot((uv-.5)*vec2(.78,1.),(uv-.5)*vec2(.78,1.));
- vec3 paint=mix(base,fine,.60)*(.80+ink*.60)+ink*.048*smoothstep(.038,.42,L);
- paint+=.38*paint*(1.-clamp(paint,0.,1.));
+ vec3 shaped=mix(base,fine,.63);
+ // Material and silhouette stay shaded beneath the bright ink, avoiding a flat tile mosaic.
+ vec3 paint=shaped*(.57+ink*.99)+ink*.084*smoothstep(.025,.43,L);
+ paint+=.48*paint*(1.-clamp(paint,0.,1.));
  float edge=smoothstep(.035,.20,abs(L-lum(fine)));
- paint+=ink*edge*base*.37;
+ paint+=ink*edge*(base*.52+.025);
  paint*=1.-.47*distanceToCenter;
  float pulse=uFX.x;if(pulse>.001){float d=length((uv-.5)*vec2(uAspect,1.));float ring=1.-smoothstep(.003,.011,abs(d-(1.-pulse)*.50));paint+=vec3(.16,.63,.60)*ring*pulse;}
  paint+=vec3(.52,.03,.10)*uFX.y*smoothstep(.04,.43,distanceToCenter);
@@ -118,10 +139,59 @@ const glyphs=[
  ['01110','11011','11011','11011','11011','11011','01110'],
  ['11111','11011','11111','11011','11111','11011','11111']
 ];
-function atlas(gl){const W=96,H=8,a=new Uint8Array(W*H);
- for(let i=0;i<glyphs.length;i++)for(let y=0;y<7;y++)for(let x=0;x<5;x++)
- a[(7-y)*W+i*6+x]=glyphs[i][y].charAt(x)==='1'?255:0;
+// Three tonal banks of actual printable-looking 5x7 marks. Brightness ordering
+// is held across banks while alternate glyphs break the repetitive screen carpet.
+const bank1=[
+ glyphs[0],glyphs[1],['00000','00000','00100','00100','00000','00000','00000'],
+ ['00000','00000','00010','00100','01000','00000','00000'],
+ ['00000','00000','01010','00100','01010','00000','00000'],
+ ['00000','01000','00100','00010','00100','01000','00000'],
+ ['00000','00110','01000','00100','00010','01100','00000'],
+ ['00000','01110','10001','01110','10001','00000','00000'],
+ ['01010','00100','11111','00100','01010','00000','00000'],
+ ['00100','01110','10101','00100','10101','01110','00100'],
+ ['11111','10010','11011','10101','11011','10001','11111'],
+ ['10101','01110','10101','01110','10101','01110','10101'],
+ ['11111','10101','11011','10101','11011','10101','11111'],
+ ['11111','11011','10101','11011','10101','11011','11111'],glyphs[14]
+];
+const bank2=glyphs.map((g,i)=>i<3?g:(i%2?g.map(r=>r.split('').reverse().join('')):g.slice().reverse()));
+export function glyphPixels(){
+ const W=96,H=24,a=new Uint8Array(W*H),banks=[glyphs,bank1,bank2];
+ for(let b=0;b<3;b++)for(let i=0;i<banks[b].length;i++)for(let y=0;y<7;y++)for(let x=0;x<5;x++)
+ a[(b*8+7-y)*W+i*6+x]=banks[b][i][y].charAt(x)==='1'?255:0;
+ return {width:W,height:H,pixels:a};
+}
+function atlas(gl){const {width:W,height:H,pixels:a}=glyphPixels();
  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);params(gl,gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,W,H,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,a);return t;}
+export function materialPixels(){
+ const width=128,height=128,pixels=new Uint8Array(width*height*4);
+ const hash=(x,y,k)=>{let n=Math.imul(x+17,374761393)^Math.imul(y+71,668265263)^Math.imul(k+7,1274126177);n=Math.imul(n^(n>>>13),1597334677);return ((n^(n>>>16))>>>0)/4294967295;};
+ const smooth=x=>x*x*(3-2*x);
+ const noise=(x,y,k)=>{let a=Math.floor(x),b=Math.floor(y),u=smooth(x-a),v=smooth(y-b),s=hash(a,b,k)*(1-u)+hash(a+1,b,k)*u,t=hash(a,b+1,k)*(1-u)+hash(a+1,b+1,k)*u;return s*(1-v)+t*v;};
+ for(let tile=0;tile<4;tile++)for(let sy=0;sy<64;sy++)for(let sx=0;sx<64;sx++){
+   const x=sx-1,y=sy-1,grain=hash(x,y,tile),cloud=noise(x/11,y/11,tile+4),mottle=noise(x/4,y/4,tile+8);
+   let light=.35+.36*cloud+.18*grain,spec=.1*grain,rust=0;
+   if(tile===0){ // concrete aggregate, pitting and asymmetric cracks
+     const vein=Math.abs(Math.sin(x*.097+y*.15+noise(x/9,y/12,20)*3.5));
+     light-=vein<.09?.22:0;light-=grain<.085?.23:0;spec=.10*mottle+.22*(grain>.88);
+   }else if(tile===1){ // brushed steel: micro scratches, localized sheen
+     const brush=noise(x*.47,y*.061,24),scr=hash(x>>>1,(y>>>3),28);
+     light=.30+.45*brush+.10*grain; if(scr>.93)light+=.17;spec=.34+.30*brush;rust=.08*(1-cloud);
+   }else if(tile===2){ // chipped industrial coating, rivet depressions, patina mottles
+     const r=Math.hypot(x-5-(Math.floor(x/30)*32),y-5-(Math.floor(y/30)*32)),chip=mottle<.22||grain<.02;
+     light=.43+.25*cloud+.14*grain-(chip?.24:0)-(r<2.2?.25:0)+(r>2.2&&r<3.8?.17:0);
+     spec=.08+.16*mottle;rust=chip?.77:Math.max(0,.42-cloud);
+   }else{ // dark cast mechanical surfaces: crossgrain, stamping, minor scratches
+     const ribs=(Math.abs((x+y)%13)<2)?-.13:0;light=.35+.27*cloud+.15*grain+ribs;
+     spec=.15+.23*mottle;rust=.06*(grain<.15);
+   }
+   const i=(((tile>>1)*64+sy)*width+(tile%2)*64+sx)*4; pixels[i]=Math.round(clamp(light,0,1)*255);pixels[i+1]=Math.round(clamp(spec,0,1)*255);pixels[i+2]=Math.round(clamp(rust,0,1)*255);pixels[i+3]=255;
+ }
+ return {width,height,pixels};
+}
+function materialAtlas(gl){const {width,height,pixels}=materialPixels(),t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);params(gl,gl.LINEAR);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);return t;}
 function params(gl,k){for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,k);
  for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);}
 function program(gl,vs,fs,attributes,uni){
@@ -148,9 +218,9 @@ export class Renderer{
  }
  fallback(e){let cv=this.canvas;if(this.gl){const other=document.createElement('canvas');other.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';cv.parentNode.insertBefore(other,cv.nextSibling);cv=other;}
  this.soft=new SoftwareRenderer(cv);this.gl=null;this.stats.backend='Canvas 2D';this.stats.quality='low';this.stats.drawCalls=0;this.stats.fallbackReason=String(e&&e.message||e);}
- init(){const gl=this.gl;this.sc=program(gl,VSC,FSC,['aPos','aColor','aMat'],'uObj uAngle uCam uView uPitch uDissolve uFog uGlow uTime');
+ init(){const gl=this.gl;this.sc=program(gl,VSC,FSC,['aPos','aColor','aMat'],'uObj uAngle uCam uView uPitch uDissolve uFog uGlow uTime uMaterial');
  this.pp=program(gl,VP,FP,['aQuad'],'uScene uAtlas uGrid uFog uSky uFX uAspect uStage');
- this.fb=gl.createFramebuffer();this.rb=gl.createRenderbuffer();this.target=gl.createTexture();this.at=atlas(gl);
+ this.fb=gl.createFramebuffer();this.rb=gl.createRenderbuffer();this.target=gl.createTexture();this.at=atlas(gl);this.mat=materialAtlas(gl);
  this.quad=makeBuf(gl,new Float32Array([-1,-1,3,-1,-1,3]));this.cache=new Map();this.sections=[];this.sig=null;this.width=0;this.height=0;this.stats.backend='WebGL 1';this.resize();}
  setQuality(q){const target=String(q||'auto').toLowerCase();this.quality=Q.includes(target)?target:'auto';this.level=this.quality==='auto'?1:Q.indexOf(this.quality);
  this.fast=this.slow=0;if(this.soft && this.soft.setQuality)this.soft.setQuality(this.quality);this.resize();}
@@ -158,7 +228,7 @@ export class Renderer{
  const [w,h]=dims(this.canvas),l=this.level,caps=[720,960,1280],maxH=[460,620,800],scale=Math.min(1,caps[l]/w,maxH[l]/h);
  const W=Math.max(2,Math.round(w*scale)),H=Math.max(2,Math.round(h*scale));
  if(W===this.width&&H===this.height&&this._l===l)return;this.width=W;this.height=H;this._l=l;
- this.canvas.width=W;this.canvas.height=H;this.cols=Math.max(32,Math.round(W/[6.9,6.2,5.9][l]));this.rows=Math.max(20,Math.round(H/[9.5,9.0,8.8][l]));
+ this.canvas.width=W;this.canvas.height=H;this.cols=Math.max(32,Math.round(W/[5.9,5.5,5.2][l]));this.rows=Math.max(20,Math.round(H/[8.6,8.1,7.6][l]));
  this.tw=this.cols*[2,3,3][l];this.th=this.rows*[3,4,4][l];this.stats.quality=Q[l];this.stats.internal=this.tw+'×'+this.th;this.stats.output=W+'×'+H;
  const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,this.target);params(gl,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,this.tw,this.th,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
  gl.bindRenderbuffer(gl.RENDERBUFFER,this.rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,this.tw,this.th);
@@ -169,7 +239,7 @@ export class Renderer{
  if(this.slow>=2&&this.level>0){this.level--;this.fast=this.slow=0;this.resize();}else if(this.fast>=15&&this.level<1){this.level++;this.fast=this.slow=0;this.resize();}}}}
  bind(b){const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,b.b);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,28,12);gl.vertexAttribPointer(2,1,gl.FLOAT,false,28,24);gl.drawArrays(gl.TRIANGLES,0,b.n);this.calls++;}
  prop(type,pose,mode,stage,x,y,z,yaw,scale=1,anim='walk',dissolve=0){const key=[type,pose,mode,stage,anim].join('|');let rec=this.cache.get(key);if(!rec){
- // Bounded LRU, at most 192 small pose/prop buffers (~8 MB even at largest pose).
+ // Bounded LRU, at most 192 small pose/prop buffers (~13 MB at largest detailed pose).
  if(this.cache.size>=192){const oldest=this.cache.keys().next().value;this.gl.deleteBuffer(this.cache.get(oldest).b);this.cache.delete(oldest);}
  const m=model(type,pose,mode,stage,anim);rec=makeBuf(this.gl,m.v.subarray(0,m.n));
  }else this.cache.delete(key);this.cache.set(key,rec);
@@ -183,7 +253,7 @@ export class Renderer{
  const ca=Math.cos(p.angle),sa=Math.sin(p.angle),fx=clamp((p.flash||0)/.24,0,1),hit=clamp((p.hit||0)/.55,0,1),bob=Math.sin(t*10.2)*(p.moving||0)*.012;
  const focal=1.55,xf=focal/aspect,eye=.67+bob;
  gl.bindFramebuffer(gl.FRAMEBUFFER,this.fb);gl.viewport(0,0,this.tw,this.th);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- gl.useProgram(this.sc.p);let u=this.sc.u;gl.uniform4f(u.uCam,p.x,eye,p.y,fx);gl.uniform4f(u.uView,ca,sa,xf,focal);gl.uniform1f(u.uPitch,pitch);gl.uniform3fv(u.uFog,theme.fog);gl.uniform3fv(u.uGlow,theme.lamp);gl.uniform1f(u.uTime,t%2048);
+ gl.useProgram(this.sc.p);let u=this.sc.u;gl.uniform4f(u.uCam,p.x,eye,p.y,fx);gl.uniform4f(u.uView,ca,sa,xf,focal);gl.uniform1f(u.uPitch,pitch);gl.uniform3fv(u.uFog,theme.fog);gl.uniform3fv(u.uGlow,theme.lamp);gl.uniform1f(u.uTime,t%2048);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.mat);gl.uniform1i(u.uMaterial,2);gl.activeTexture(gl.TEXTURE0);
  gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.enableVertexAttribArray(2);gl.uniform4f(u.uObj,0,0,0,1);gl.uniform1f(u.uAngle,0);gl.uniform1f(u.uDissolve,0);gl.depthRange(.012,1);this.calls=0;
  const slope=(1/xf)*1.15+.20;
  for(const b of this.sections){const dx=b.x-p.x,dz=b.z-p.y,front=dx*ca+dz*sa,side=dz*ca-dx*sa;

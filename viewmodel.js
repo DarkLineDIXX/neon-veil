@@ -1,9 +1,8 @@
 // A single transparent atlas blit per frame. All artwork is decorative and pre-rendered.
-const IDS=['pistol','scattergun','carbine'];
+const IDS=['pistol','carbine'];
 const FRAMES=8;
 const POSES={
  pistol:{lift:15,roll:-.045,release:.145,build:.020,sway:1.07,tip:[256,35],flash:17},
- scattergun:{lift:28,roll:-.062,release:.235,build:.029,sway:.87,tip:[283,75],flash:24},
  carbine:{lift:10,roll:-.025,release:.100,build:.019,sway:.95,tip:[202,44],flash:13}
 };
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -21,7 +20,7 @@ function loadAtlas(id){
    resolve({image,w,h,frames});
   };
   image.onerror=()=>resolve(null);
-  image.src=new URL('./assets/'+id+'-ascii.webp?v=0.6.0',import.meta.url).href;
+  image.src=new URL('./assets/'+id+'-ascii.webp?v=0.7.0',import.meta.url).href;
  });
  return ready;
 }

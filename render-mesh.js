@@ -28,6 +28,14 @@ export class Mesh{
     const a=x-w/2,b=x+w/2,d=z-l/2,e=z+l/2,f=y+h/2,g=y-h/2;
     const p=[a,g,d],q=[b,g,d],r=[b,g,e],s=[a,g,e],u=[a,f,d],v=[b,f,d],i=[b,f,e],j=[a,f,e];
     this.face(p,u,v,q,c,m);this.face(r,i,j,s,c,m);this.face(s,j,u,p,c,m);this.face(q,v,i,r,c,m);this.face(u,j,i,v,c,m);this.face(p,q,r,s,c,m);}
+  bevel(x,y,z,w,h,l,c,m=0,edge=.025){
+    const e=Math.min(edge,w*.22,l*.22,h*.5),a=w*.5,b=l*.5;
+    const points=[[-a+e,-b],[a-e,-b],[a,-b+e],[a,b-e],[a-e,b],[-a+e,b],[-a,b-e],[-a,-b+e]];
+    const low=points.map(([u,v])=>[x+u,y-h*.5,z+v]),high=points.map(([u,v])=>[x+u,y+h*.5,z+v]);
+    for(let i=0;i<8;i++){const j=(i+1)%8;
+      this.face(low[i],high[i],high[j],low[j],i%2?col(c,.9):c,m);}
+    for(let j=1;j<7;j++){this.face(high[0],high[j+1],high[j],null,col(c,1.10),m);this.face(low[0],low[j],low[j+1],null,col(c,.75),m);}
+  }
   crystal(x,y,z,rx,ry,rz,c,m=0,angle=0,n=5){const top=[x,y+ry,z],bot=[x,y-ry,z];
     for(let i=0;i<n;i++){let a=angle+i*T/n,b=a+T/n,p=[x+rx*cos(a),y,z+rz*sin(a)],q=[x+rx*cos(b),y,z+rz*sin(b)];
       this.face(q,p,top,null,c,m);this.face(p,q,bot,null,c,m);}}
@@ -46,7 +54,15 @@ export function world(map,stage){
     g.face([x,0,z],[x,0,z+1],[x+1,0,z+1],[x+1,0,z],tile,ch==='~'?5:ch==='='&&stage===3?6:1);
     if(ch==='='&&stage===1){for(let k=0;k<2;k++){g.box(x+.25+k*.5,.016,z+.5,.075,.026,.86,shaft);g.box(x+.25+k*.5,.036,z+.5,.024,.015,.87,p.str,7);}for(const k of [.17,.83])g.box(x+.50,.040,z+k,1.01,.034,.042,p.str);}
     else if(ch==='='){for(let j=0;j<4;j++){const k=j*.25;g.face([x+k,.006,z],[x+k,.006,z+1],[x+k+.035,.006,z+1],[x+k+.035,.006,z],shaft);}}
-    if((x+3*z)%11===0){g.box(x+.50,.011,z+.50,.48,.012,.34,shaft);for(let k=0;k<4;k++)g.box(x+.34+k*.10,.021,z+.5,.037,.008,.28,floors);}
+    if((x+3*z)%11===0){
+      g.bevel(x+.50,.011,z+.50,.55,.012,.38,shaft,7,.03);
+      for(let k=0;k<5;k++){g.box(x+.31+k*.095,.021,z+.5,.044,.009,.29,col(floors,.87),7);}
+      for(const k of [-1,1])g.box(x+.5+k*.26,.023,z+.5,.018,.009,.31,p.str,7);
+    }
+    if(ch!== '~'&&v>.87&&((x^z)&1)===0){
+      // Scuffed painted caution stencils remain flat on traversable floor.
+      for(let j=0;j<3;j++){const u=.24+j*.17;g.face([x+u,.004,z+.28],[x+u+.08,.004,z+.28],[x+u+.22,.004,z+.43],[x+u+.14,.004,z+.43],col(p.sign,.28),7);}
+    }
     continue;
   }
   const outside=x===0||z===0||x===W-1||z===H-1;
@@ -63,10 +79,15 @@ export function world(map,stage){
     // The two grounded tram cars use existing collision boxes: punched window bands,
     // enameled side skirts and recessed wheels rather than extra invisible barriers.
     const paint=[.48,.205,.125];g.box(0,.39,-.011,.999,.47,.026,paint,2);
+    g.box(0,.205,-.04,.96,.055,.034,p.trim,7);g.box(0,.265,-.04,.965,.022,.034,col(p.str,.68),7);
     g.box(0,.92,-.015,.99,.07,.035,col(p.str,.96));g.box(0,.51,-.033,1,.034,.037,p.sign,3);
     for(let j=0;j<2;j++){g.box(-.24+j*.49,.733,-.028,.403,.28,.038,black);
      g.box(-.24+j*.49,.749,-.048,.339,.205,.016,[.15,.285,.34],8);g.box(-.24+j*.49,.62,-.062,.339,.014,.012,p.trim);g.box(-.24+j*.49,.786,-.06,.339,.019,.012,p.lamp,3);}
-    if((x+z)%2===0){g.box(-.26,.115,-.025,.28,.185,.07,black);g.box(-.26,.11,-.062,.095,.083,.015,p.str);}
+    if((x+z)%2===0){
+      g.box(-.26,.115,-.025,.28,.185,.07,black);g.bar([-.26,.105,-.04],[-.26,.105,-.081],.088,p.trim,7,.088,8);
+      g.bar([-.26,.105,-.078],[-.26,.105,-.093],.036,p.str,7,.036,6);
+      g.bevel(.04,.64,-.070,.13,.43,.04,paint,7,.010);g.box(.04,.59,-.097,.055,.014,.012,p.str,7);
+    }
     continue;
    }
    if(ch==='D'){
@@ -75,12 +96,30 @@ export function world(map,stage){
    g.box(0,.10,-.025,1,.20,.05,shaft);g.box(-.45,height*.50,-.026,.055,height,.052,col(p.str,.83));
    if(v>.32){g.box(0,height*.82,-.036,1,.085,.072,col(p.trim,.82));g.box(0,height*.82+.01,-.076,v>.68?.71:.22,.037,.012,v>.68?p.lamp:p.sign,3);}
    const motif=(x*7+z*11+k*3+stage)%8;
-   if(motif===0||motif===3){g.box(.08,.64,-.034,.57,.44,.06,shaft);
-    for(let j=0;j<4;j++)g.box(.08,.48+j*.10,-.07,.49,.036,.025,col(p.str,.82));}
+   if(motif===0||motif===3){
+    g.bevel(.08,.64,-.034,.65,.49,.084,shaft,7,.018);g.box(.08,.64,-.078,.58,.409,.018,black,0);
+    for(let j=0;j<5;j++)g.box(.08,.475+j*.081,-.092,.49,.036,.025,col(p.str,.85),7);
+    for(const u of [-.21,.37])g.box(u,.64,-.102,.014,.41,.014,p.str,7);
+   }
    if(motif===2){g.bar([-.36,.27,-.042],[.32,1.16,-.042],.057,p.str);g.box(-.24,.47,-.08,.083,.070,.035,p.sign,3);}
-   if(motif===5){g.box(.05,.91,-.05,.51,.36,.09,black);
-    for(let j=0;j<3;j++)g.box(-.04+j*.105,.91,-.11,.048,.19-j*.044,.012,p.sign,3);}
-   if(motif===6){for(let j=0;j<2;j++)g.bar([.18+j*.13,0,-.07],[.18+j*.13,height,-.07],.053,p.str,0,.053,6);}
+   if(motif===5){
+    g.bevel(.05,.91,-.05,.58,.42,.12,shaft,7,.02);g.box(.05,.91,-.119,.49,.33,.02,black,8);
+    for(let j=0;j<3;j++){g.box(-.04+j*.105,.91,-.133,.048,.19-j*.044,.012,p.sign,3);g.box(-.04+j*.105,.80,-.133,.052,.016,.012,p.lamp,3);}
+    g.box(.05,.72,-.131,.44,.024,.016,p.str,7);
+   }
+   if(motif===6){for(let j=0;j<2;j++){
+     const u=.18+j*.13;
+     g.bar([u,0,-.074],[u,height,-.074],.053,p.str,7,.053,8);
+     for(const yy of [.27,height-.17])g.bar([u,yy-.025,-.074],[u,yy+.025,-.074],.068,p.trim,7,.068,6);
+    }
+   }
+   if(motif===4&&v>.56){
+    const y0=height*.45;
+    g.bevel(.06,y0,-.036,.59,height*.57,.085,col(p.trim,.96),7,.019);
+    g.box(.06,y0,-.086,.50,height*.46,.026,base,2);
+    g.box(.06,height*.17,-.107,.53,.035,.024,p.str,7);
+    g.box(.06,height*.73,-.108,.53,.024,.024,p.sign,3);
+   }
   }
   g.identity();
  }
@@ -276,12 +315,21 @@ function avatar(g,type,pose,anim,stage,mode,variant=''){
  const hipCenter=[0,hipY,hipZ],sternum=[tilt*.35,hipY+.29,hipZ+lean*.7],neck=[tilt,hipY+.43,hipZ+lean];
  g.crystal(...hipCenter,w*.78,.10,.095,armor,0,.785,4);
  g.bar(hipCenter,sternum,r*1.1,inner,0,r*.83,5);
- g.crystal(...sternum,w,.205,.145*(brute?1.4:1),body,0,.65,6);
+ g.crystal(...sternum,w,.205,.145*(brute?1.4:1),body,0,.65,8);
+ for(const k of [-1,1]){
+  g.crystal(sternum[0]+k*w*.52,sternum[1]+.064,sternum[2]-.080,w*.47,.098,.057,armor,7,.76,5);
+  g.bar([sternum[0]+k*w*.34,sternum[1]-.055,sternum[2]-.105],[sternum[0]+k*w*.72,sternum[1]-.016,sternum[2]-.057],r*.14,col(armor,1.17),7,r*.11,4);
+ }
+ g.bar([hipCenter[0]-.047,hipCenter[1]+.035,hipCenter[2]-.094],[hipCenter[0]+.047,hipCenter[1]+.035,hipCenter[2]-.094],.018,inner,7,.018,5);
  g.bar([sternum[0]-w*.55,sternum[1]+.035,sternum[2]-.08],[sternum[0]+w*.55,sternum[1]+.035,sternum[2]-.08],r*.55,armor);
  g.crystal(sternum[0],sternum[1]+.018,sternum[2]-.119,.047+wind*.042,.075+wind*.045,.044,optic,3,.78,4);
  const head=[neck[0]+tilt*.22,neck[1]+.12-death*.055,neck[2]-.045-death*.04];
  g.bar(sternum,neck,r*.47,inner);
- g.crystal(...head,w*(shade?.93:warden?.81:.76),brute?.125:.15,.134,armor,0,.79,4);
+ g.crystal(...head,w*(shade?.93:warden?.81:.76),brute?.125:.15,.134,armor,7,.79,6);
+ for(const k of [-1,1]){
+  g.crystal(head[0]+k*w*.60,head[1]-.035,head[2]-.02,.042+(brute?.02:0),.065,.057,body,7,.78,5);
+  g.bar([head[0]+k*w*.23,head[1]+.10,head[2]-.07],[head[0]+k*w*.61,head[1]+.065,head[2]-.10],.016,armor,7,.013,5);
+ }
  if(shade){g.bar([head[0]-.085,head[1]+.025,head[2]-.072],[head[0]-.016,head[1]-.017,head[2]-.136],.020,optic,3);
  g.bar([head[0]+.085,head[1]+.025,head[2]-.072],[head[0]+.016,head[1]-.017,head[2]-.136],.020,optic,3);}
  else {g.box(head[0],head[1]+.006,head[2]-.110,w*1.04,.035,.045,optic,3);g.box(head[0],head[1]-.051,head[2]-.104,w*.68,.042,.038,inner);}
@@ -291,14 +339,16 @@ function avatar(g,type,pose,anim,stage,mode,variant=''){
    const joint=[k*w*.41,hipY,hipZ];
    const knee=[mix(joint[0],sole[0],.5)+k*.023,mix(joint[1],sole[1],.49),mix(joint[2],sole[2],.50)-.055-wind*.078-strike*.06];
    g.bar(joint,knee,r,body,0,r*.75,5);g.crystal(...knee,r*.85,r*.84,r*.80,armor,0,.78,4);
-   g.bar(knee,sole,r*.72,armor,0,r*.51,5);g.box(sole[0],sole[1]+.016,sole[2]-.052,r*1.46,.076,r*2.9,inner);
+   g.bar(knee,sole,r*.72,armor,7,r*.51,6);
+   g.crystal(mix(knee[0],sole[0],.53),mix(knee[1],sole[1],.53),mix(knee[2],sole[2],.53)-r*.45,r*.78,.076,r*.36,body,7,.78,5);
+   g.bevel(sole[0],sole[1]+.016,sole[2]-.052,r*1.46,.076,r*2.9,inner,7,.014);
    g.box(sole[0],sole[1]+.052,sole[2]-.074,r*1.18,.019,r*1.45,pr.eye,3);
    // Heavy Warden tower-armor, hunched Brute fists, thin Shade claws, spined Crown.
    const sh=[sternum[0]+k*w,sternum[1]+.09,sternum[2]+.012];
    const armOut=(wind*.24+strike*.12+death*.13);
    const elbow=[sh[0]+k*(r*.85+armOut*.54),sh[1]-.19+wind*.12+strike*.10-death*.03,sh[2]+fl*stride*.7-wind*.07-strike*.21];
    const palm=[elbow[0]+k*(.045+armOut*.66),elbow[1]-.18+wind*.36+strike*.15+recover*.04,elbow[2]+fl*stride*.5-wind*.15-strike*.28];
-   g.crystal(...sh,r*(brute?1.6:warden?1.8:1.13),r*(warden?1.9:1.2),r*(brute?1.8:1.2),armor,0,.785,4);
+   g.crystal(...sh,r*(brute?1.6:warden?1.8:1.13),r*(warden?1.9:1.2),r*(brute?1.8:1.2),armor,7,.785,6);
    g.bar(sh,elbow,r*.82,body,0,r*.64,5);g.crystal(...elbow,r*.74,r*.74,r*.74,inner,0,.7,4);
    g.bar(elbow,palm,r*(brute?1.21:warden?1.0:.7),armor,0,r*(brute?1.20:.53),5);
    g.crystal(...palm,r*(brute?1.5:warden?1.05:.61),r*(brute?1.34:1.05),r*(brute?1.3:.72),body,0,.78,4);
@@ -459,7 +509,7 @@ export function model(type,pose=0,mode=0,stage=1,anim='walk'){
   }
  }else if(type==='core'||type==='beacon'||type==='generator'){
   const enabled=!!(mode&1),c=enabled?lime:p.sign;
-  g.box(0,.07,0,.48,.14,.48,black);g.box(0,.17,0,.39,.08,.39,p.str);
+  g.bevel(0,.07,0,.48,.14,.48,black,7,.04);g.bevel(0,.17,0,.39,.08,.39,p.str,7,.028);g.bar([0,.12,0],[0,.22,0],.14,p.trim,7,.14,8);
   // A vertical induction cage, open at the centre, with a suspended asymmetric spindle.
   for(let j=0;j<3;j++){const a=j*T/3,x=.20*cos(a),z=.20*sin(a);
    g.bar([x,.16,z],[x*1.25,.50,z*1.25],.046,p.str);g.bar([x*1.25,.5,z*1.25],[x*.66,.72,z*.66],.030,p.str);
@@ -478,18 +528,21 @@ export function model(type,pose=0,mode=0,stage=1,anim='walk'){
  }else if(type==='terminal'||type==='switch'||type==='log'){
   const c=type==='log'?aqua:(mode&1)?lime:gold;
   g.box(0,.05,0,.31,.10,.29,black);g.bar([0,.08,.02],[0,.50,.04],.072,p.str);
-  g.box(0,.55,-.01,.37,.28,.13,p.trim);g.box(0,.56,-.080,.306,.21,.018,black);
+  g.bevel(0,.55,-.01,.41,.32,.15,p.trim,7,.03);g.bevel(0,.56,-.090,.326,.23,.022,black,8,.01);
   // Small command-line and status graphic independent of screen language.
   for(let i=0;i<3;i++)g.box(-.085+(.085-i*.015),.615-i*.048,-.093,.170-i*.031,.019,.012,c,3);
-  g.box(-.12,.56,-.093,.019,.11,.012,c,3);g.box(0,.415,-.086,.34,.036,.16,p.str);
+  g.box(-.12,.56,-.093,.019,.11,.012,c,3);g.bevel(0,.415,-.086,.34,.049,.16,p.str,7,.012);
+  for(const side of [-1,1])g.box(side*.116,.427,-.13,.029,.015,.026,c,3);
+  for(let j=0;j<3;j++)g.box(-.057+j*.055,.442,-.14,.035,.012,.029,black,7);
  }else if(type==='crate'||type==='loot'){
-  const c=(mode&1)?p.trim:p.sign;g.box(0,.21,0,.46,.38,.40,p.str,2);g.box(0,.42,0,.49,.06,.43,black);
-  for(const k of [-1,1])g.box(k*.14,.237,0,.044,.41,.42,p.trim);g.box(0,.30,-.218,.16,.04,.018,c,3);
+  const c=(mode&1)?p.trim:p.sign;g.bevel(0,.21,0,.46,.38,.40,p.str,2,.036);g.bevel(0,.42,0,.49,.06,.43,black,7,.026);
+  for(const k of [-1,1]){g.box(k*.14,.237,0,.044,.41,.42,p.trim,7);g.box(k*.14,.29,-.224,.067,.11,.021,black,7);g.box(k*.14,.32,-.236,.038,.026,.015,p.str,7);}
+  g.box(0,.30,-.218,.16,.04,.018,c,3);g.box(0,.145,-.202,.26,.052,.014,black,7);g.box(0,.145,-.216,.17,.025,.012,p.str,7);
  }else if(type==='hazard'){
   for(let j=0;j<8;j++){const a=j*T/8, x=.24*cos(a),z=.24*sin(a);g.box(x,.035,z,.09,.045,.09,red,3);}
   g.crystal(0,.17+.025*A,0,.13,.20,.13,p.sign,3,step*.25,4);
  }else if(type==='med'){
-  g.box(0,.18,0,.32,.19,.24,steel);g.box(0,.278,0,.13,.01,.034,lime,3);g.box(0,.28,0,.034,.012,.13,lime,3);
+  g.bevel(0,.18,0,.32,.19,.24,steel,7,.022);g.box(0,.278,0,.13,.01,.034,lime,3);g.box(0,.28,0,.034,.012,.13,lime,3);
   g.box(0,.18,-.122,.14,.043,.012,lime,3);g.box(0,.18,-.124,.046,.13,.012,lime,3);
  }else if(type==='objective'){
   // Tiny open signal chevrons float above the real object. Depth-tested, never through walls.

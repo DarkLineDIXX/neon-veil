@@ -1,7 +1,7 @@
-import { Game, WEAPONS } from './game.js?v=0.6.0';
-import { Renderer } from './render.js?v=0.6.0';
-import { GameAudio } from './audio.js?v=0.6.0';
-import { Viewmodel } from './viewmodel.js?v=0.6.0';
+import { Game, WEAPONS } from './game.js?v=0.7.0';
+import { Renderer } from './render.js?v=0.7.0';
+import { GameAudio } from './audio.js?v=0.7.0';
+import { Viewmodel } from './viewmodel.js?v=0.7.0';
 
 const $ = id => document.getElementById(id);
 const game = new Game();
@@ -98,7 +98,7 @@ const sprintButton=$('sprintButton');
 sprintButton?.addEventListener('pointerdown',e=>{if(game.status!=='playing')return;e.preventDefault();sprintPointer=e.pointerId;try{sprintButton.setPointerCapture(e.pointerId)}catch{}});
 for(const kind of ['pointerup','pointercancel','lostpointercapture'])sprintButton?.addEventListener(kind,e=>{if(sprintPointer===e.pointerId)sprintPointer=null;});
 document.addEventListener('keydown',e=>{
-  const controls=['Digit1','Digit2','Digit3','KeyQ','KeyR','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','Escape','KeyP'];
+  const controls=['Digit1','Digit2','KeyQ','KeyR','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','Escape','KeyP'];
   if(controls.includes(e.code) && (game.status==='playing'||e.code==='Escape'))e.preventDefault();
   if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)togglePause();return}
   if(game.status!=='playing')return;
@@ -108,7 +108,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyE')activeAction('interact');
   if(e.code==='KeyQ')activeAction('cycleWeapon');
   if(e.code==='KeyR')activeAction('reload');
-  if(/^Digit[1-3]$/.test(e.code))game.selectWeapon(['pistol','scattergun','carbine'][Number(e.code.slice(-1))-1]);
+  if(/^Digit[1-2]$/.test(e.code))game.selectWeapon(['pistol','carbine'][Number(e.code.slice(-1))-1]);
 });
 document.addEventListener('keyup',e=>keys.delete(e.code));
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.status==='playing')togglePause()});
@@ -230,7 +230,7 @@ function showState(){
   const ready=p.tool?.ready??(game.pulseCooldown<=0);
   const toolState=p.tool?.state||'idle', id=game.weaponId||'pistol';
   const weapon=game.weapon||WEAPONS[id]||{};
-  const name=weapon.label||weapon.name||({pistol:'ПИСТОЛЕТ',scattergun:'ДРОБОВИК',carbine:'КАРАБИН'}[id]);
+  const name=weapon.label||weapon.name||({pistol:'VEIL-9',carbine:'ARC-4'}[id]);
   setText('activeWeapon',name);setText('ammoCount',String(game.ammo??0));setText('ammoReserve','/ '+(game.reserve??0));
   setText('toolState',toolState==='reload'?'ПЕРЕЗАРЯДКА':game.ammo===0?'НЕТ ПАТРОНОВ':toolState==='interact'?'КОНТАКТ':ready?'ГОТОВ':'ВОССТАНОВЛЕНИЕ');
   const slots=$('weaponSlots');
